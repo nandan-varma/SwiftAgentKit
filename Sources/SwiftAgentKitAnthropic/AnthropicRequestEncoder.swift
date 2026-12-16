@@ -104,6 +104,9 @@ struct AnthropicRequestEncoder: Sendable {
         guard configuration.maxOutputTokens > 0 else {
             throw AnthropicErrors.configuration("maxOutputTokens must be greater than zero.", identity: identity)
         }
+        guard configuration.streamLimits.maxStepBytes > 0 else {
+            throw AnthropicErrors.configuration("StreamLimits.maxStepBytes must be greater than zero.", identity: identity)
+        }
         guard let scheme = configuration.baseURL.scheme?.lowercased(),
               let host = configuration.baseURL.host?.lowercased(),
               !host.isEmpty

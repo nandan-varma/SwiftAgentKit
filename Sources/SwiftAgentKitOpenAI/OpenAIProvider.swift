@@ -32,12 +32,14 @@ public struct OpenAIProvider: Sendable {
     ///   - organization: Optional `OpenAI-Organization` header value.
     ///   - project: Optional `OpenAI-Project` header value.
     ///   - baseURL: API base URL including any prefix such as `/v1`. Defaults to ``defaultBaseURL``.
+    ///   - streamLimits: Per-step streamed accumulation bounds. Defaults to `.default`.
     ///   - transport: HTTP transport used for model and embedding requests.
     public init(
         apiKey: String,
         organization: String? = nil,
         project: String? = nil,
         baseURL: URL = OpenAIProvider.defaultBaseURL,
+        streamLimits: StreamLimits = .default,
         transport: any HTTPTransport = URLSessionHTTPTransport()
     ) {
         self.client = OpenAIClient(
@@ -46,6 +48,7 @@ public struct OpenAIProvider: Sendable {
             organization: organization,
             project: project,
             customHeaders: HTTPHeaders(),
+            streamLimits: streamLimits,
             transport: transport,
             providerID: Self.openAIProviderID,
             requiresAPIKey: true,
@@ -252,6 +255,7 @@ public struct OpenAICompatibleProvider: Sendable {
     ///   - capabilities: Explicit server capability opt-ins. Defaults to streaming text only.
     ///   - headers: Additional headers sent with every request, such as proxy headers.
     ///   - allowsCleartextHTTP: Whether non-loopback `http` URLs are trusted. Defaults to `false`.
+    ///   - streamLimits: Per-step streamed accumulation bounds. Defaults to `.default`.
     ///   - transport: HTTP transport used for requests.
     /// - Throws: An ``AIError`` with kind ``AIError/Kind/configuration`` when the base URL or
     ///   API key is invalid.
@@ -261,6 +265,7 @@ public struct OpenAICompatibleProvider: Sendable {
         capabilities: OpenAICompatibleCapabilities = OpenAICompatibleCapabilities(),
         headers: HTTPHeaders = HTTPHeaders(),
         allowsCleartextHTTP: Bool = false,
+        streamLimits: StreamLimits = .default,
         transport: any HTTPTransport = URLSessionHTTPTransport()
     ) throws {
         _ = try OpenAIURLValidator.validateBaseURL(
@@ -306,6 +311,7 @@ public struct OpenAICompatibleProvider: Sendable {
             organization: nil,
             project: nil,
             customHeaders: headers,
+            streamLimits: streamLimits,
             transport: transport,
             providerID: Self.compatibleProviderID,
             requiresAPIKey: false,

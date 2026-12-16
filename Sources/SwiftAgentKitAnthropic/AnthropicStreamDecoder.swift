@@ -13,11 +13,13 @@ struct AnthropicStreamDecoder {
     private var stopReason: String?
     private var usage = AnthropicUsageAccumulator()
     private var seenToolCallIDs = Set<String>()
+    private var budget: StreamByteBudget
 
     /// Creates a decoder scoped to one streamed model step.
-    init(modelID: String, requestID: String?) {
+    init(modelID: String, requestID: String?, streamLimits: StreamLimits = .default) {
         self.identity = ModelIdentity(providerID: AnthropicProvider.providerID, modelID: modelID)
         self.requestID = requestID
+        self.budget = StreamByteBudget(limit: streamLimits.maxStepBytes)
     }
 
     /// Whether the terminal `message_stop` event has been consumed.
@@ -179,6 +181,7 @@ struct AnthropicStreamDecoder {
                     requestID: requestID
                 )
             }
+            try budget.consume(initialText, providerID: identity.providerID, modelID: identity.modelID, requestID: requestID)
             record = StreamingBlock(kind: .text, text: initialText)
             if !initialText.isEmpty {
                 emitted.append(.textDelta(initialText))
@@ -212,6 +215,10 @@ struct AnthropicStreamDecoder {
                     requestID: requestID
                 )
             }
+            if let initialInput {
+                let encoded = try initialInput.encodedString(sortedKeys: true)
+                try budget.consume(encoded, providerID: identity.providerID, modelID: identity.modelID, requestID: requestID)
+            }
             record = StreamingBlock(kind: .toolUse, toolCallID: callID, toolName: name, initialInput: initialInput)
             emitted.append(.toolInputStarted(ToolInputStarted(callID: callID, name: name)))
 
@@ -242,6 +249,8 @@ struct AnthropicStreamDecoder {
             } else {
                 initialSignature = ""
             }
+            try budget.consume(initialThinking, providerID: identity.providerID, modelID: identity.modelID, requestID: requestID)
+            try budget.consume(initialSignature, providerID: identity.providerID, modelID: identity.modelID, requestID: requestID)
             record = StreamingBlock(kind: .thinking, thinking: initialThinking, signature: initialSignature)
 
         case "redacted_thinking":
@@ -252,6 +261,7 @@ struct AnthropicStreamDecoder {
                     requestID: requestID
                 )
             }
+            try budget.consume(redacted, providerID: identity.providerID, modelID: identity.modelID, requestID: requestID)
             record = StreamingBlock(kind: .redactedThinking, redactedData: redacted)
 
         default:
@@ -308,6 +318,7 @@ struct AnthropicStreamDecoder {
                     requestID: requestID
                 )
             }
+            try budget.consume(text, providerID: identity.providerID, modelID: identity.modelID, requestID: requestID)
             record.text += text
             blocks[index] = record
             return [.textDelta(text)]
@@ -327,6 +338,7 @@ struct AnthropicStreamDecoder {
                     requestID: requestID
                 )
             }
+            try budget.consume(partial, providerID: identity.providerID, modelID: identity.modelID, requestID: requestID)
             record.partialJSON += partial
             blocks[index] = record
             return [.toolInputDelta(ToolInputDelta(callID: callID, delta: partial))]
@@ -346,6 +358,7 @@ struct AnthropicStreamDecoder {
                     requestID: requestID
                 )
             }
+            try budget.consume(thinking, providerID: identity.providerID, modelID: identity.modelID, requestID: requestID)
             record.thinking += thinking
             blocks[index] = record
             return []
@@ -365,6 +378,7 @@ struct AnthropicStreamDecoder {
                     requestID: requestID
                 )
             }
+            try budget.consume(signature, providerID: identity.providerID, modelID: identity.modelID, requestID: requestID)
             record.signature += signature
             blocks[index] = record
             return []

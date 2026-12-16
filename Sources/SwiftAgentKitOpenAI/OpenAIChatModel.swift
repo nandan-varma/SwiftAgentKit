@@ -443,6 +443,7 @@ public struct OpenAIChatModel: LanguageModel, Sendable {
         let body = try makeBody(request: request, stream: true, context: context)
         let opened = try await client.openStream(endpoint: .chatCompletions, body: body, modelID: modelID)
         let streamContext = context.withRequestID(opened.requestID)
+        var budget = StreamByteBudget(limit: client.streamLimits.maxStepBytes)
 
         var text = ""
         var refusalText = ""
@@ -496,11 +497,13 @@ public struct OpenAIChatModel: LanguageModel, Sendable {
                         delta = [:]
                     }
                     if let content = try streamContext.optionalString(delta, "content", path: deltaPath), !content.isEmpty {
+                        try budget.consume(content, providerID: streamContext.providerID, modelID: streamContext.modelID, requestID: streamContext.requestID)
                         text += content
                         try yieldStreamEvent(.textDelta(content), continuation: continuation, context: streamContext)
                     }
                     if let refusal = try streamContext.optionalString(delta, "refusal", path: deltaPath), !refusal.isEmpty {
                         refusalDetected = true
+                        try budget.consume(refusal, providerID: streamContext.providerID, modelID: streamContext.modelID, requestID: streamContext.requestID)
                         refusalText += refusal
                         try yieldStreamEvent(.textDelta(refusal), continuation: continuation, context: streamContext)
                     }
@@ -550,6 +553,7 @@ public struct OpenAIChatModel: LanguageModel, Sendable {
                                 guard state.started else {
                                     throw streamContext.malformed("\(streamContext.displayName) streamed tool call arguments before the function name.", path: toolPath + "/function/arguments")
                                 }
+                                try budget.consume(argumentsValue, providerID: streamContext.providerID, modelID: streamContext.modelID, requestID: streamContext.requestID)
                                 state.arguments += argumentsValue
                                 try yieldStreamEvent(
                                     .toolInputDelta(ToolInputDelta(callID: state.callID, delta: argumentsValue)),

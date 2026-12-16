@@ -32,6 +32,7 @@ struct AnthropicRedactionTests {
             maxOutputTokens: 4096,
             strictTools: true,
             sseLimits: .default,
+            streamLimits: .default,
             transport: transport
         )
         let provider = AnthropicProvider(apiKey: apiKey, transport: transport)

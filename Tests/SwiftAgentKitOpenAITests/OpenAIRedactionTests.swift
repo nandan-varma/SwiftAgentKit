@@ -52,6 +52,7 @@ struct OpenAIRedactionTests {
             organization: organization,
             project: project,
             customHeaders: HTTPHeaders(["X-Custom-Secret": headerSecret]),
+            streamLimits: .default,
             transport: transport,
             providerID: OpenAIProvider.openAIProviderID,
             requiresAPIKey: true,

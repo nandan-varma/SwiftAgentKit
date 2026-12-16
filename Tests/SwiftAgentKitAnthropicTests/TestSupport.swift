@@ -104,6 +104,7 @@ func makeModel(
     maxOutputTokens: Int = AnthropicProvider.defaultMaxOutputTokens,
     strictTools: Bool = true,
     sseLimits: SSEParsingLimits = .default,
+    streamLimits: StreamLimits = .default,
     capabilities: ModelCapabilities = ModelCapabilities(streaming: true, tools: true, structuredOutput: true)
 ) -> AnthropicLanguageModel {
     AnthropicProvider(
@@ -113,6 +114,7 @@ func makeModel(
         maxOutputTokens: maxOutputTokens,
         strictTools: strictTools,
         sseLimits: sseLimits,
+        streamLimits: streamLimits,
         transport: transport
     ).model(modelID, capabilities: capabilities)
 }

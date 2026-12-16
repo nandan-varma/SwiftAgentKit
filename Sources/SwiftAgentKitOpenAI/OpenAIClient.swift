@@ -129,6 +129,7 @@ struct OpenAIClient: Sendable {
     let organization: String?
     let project: String?
     let customHeaders: HTTPHeaders
+    let streamLimits: StreamLimits
     let transport: any HTTPTransport
     let providerID: String
     let requiresAPIKey: Bool
@@ -140,6 +141,7 @@ struct OpenAIClient: Sendable {
 
     /// Validates credentials and URL configuration before any network call.
     func validateConfiguration(modelID: String? = nil) throws {
+        try streamLimits.validate(providerID: providerID, modelID: modelID)
         if requiresAPIKey {
             guard let apiKey, !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw AIError(

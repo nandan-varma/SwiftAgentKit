@@ -9,6 +9,7 @@ struct AnthropicConfiguration: Sendable {
     let maxOutputTokens: Int
     let strictTools: Bool
     let sseLimits: SSEParsingLimits
+    let streamLimits: StreamLimits
     let transport: any HTTPTransport
 }
 
@@ -79,6 +80,7 @@ public struct AnthropicProvider: Sendable {
     ///     strictly, or that exceed Anthropic's strict-schema limits, are sent as advisory
     ///     non-strict schemas and still rely on the SDK's local validation. Defaults to `true`.
     ///   - sseLimits: Bounds applied while parsing Server-Sent Events. Defaults to `.default`.
+    ///   - streamLimits: Per-step streamed accumulation bounds. Defaults to `.default`.
     ///   - transport: Injectable HTTP transport. Defaults to `URLSessionHTTPTransport`.
     public init(
         apiKey: String,
@@ -87,6 +89,7 @@ public struct AnthropicProvider: Sendable {
         maxOutputTokens: Int = AnthropicProvider.defaultMaxOutputTokens,
         strictTools: Bool = true,
         sseLimits: SSEParsingLimits = .default,
+        streamLimits: StreamLimits = .default,
         transport: any HTTPTransport = URLSessionHTTPTransport()
     ) {
         self.configuration = AnthropicConfiguration(
@@ -96,6 +99,7 @@ public struct AnthropicProvider: Sendable {
             maxOutputTokens: maxOutputTokens,
             strictTools: strictTools,
             sseLimits: sseLimits,
+            streamLimits: streamLimits,
             transport: transport
         )
     }
@@ -238,7 +242,7 @@ public struct AnthropicLanguageModel: LanguageModel, Sendable {
                     }
                     let eventStream = response.body.sseEvents(idleTimeout: request.idleTimeout, limits: configuration.sseLimits)
                     var iterator = eventStream.makeAsyncIterator()
-                    var decoder = AnthropicStreamDecoder(modelID: identity.modelID, requestID: requestID)
+                    var decoder = AnthropicStreamDecoder(modelID: identity.modelID, requestID: requestID, streamLimits: configuration.streamLimits)
                     while true {
                         let event = try await iterator.next()
                         guard let event else {

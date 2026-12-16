@@ -500,6 +500,7 @@ public struct OpenAIResponsesModel: LanguageModel, Sendable {
         let body = try makeBody(request: request, stream: true, context: context)
         let opened = try await client.openStream(endpoint: .responses, body: body, modelID: modelID)
         let streamContext = context.withRequestID(opened.requestID)
+        var budget = StreamByteBudget(limit: client.streamLimits.maxStepBytes)
 
         var toolCallsByOutputIndex: [Int: StreamedFunctionCall] = [:]
         var outputIndexByItemID: [String: Int] = [:]
@@ -567,6 +568,7 @@ public struct OpenAIResponsesModel: LanguageModel, Sendable {
                     context: streamContext
                 )
                 if !delta.isEmpty {
+                    try budget.consume(delta, providerID: streamContext.providerID, modelID: streamContext.modelID, requestID: streamContext.requestID)
                     try yieldStreamEvent(
                         .toolInputDelta(ToolInputDelta(callID: state.callID, delta: delta)),
                         continuation: continuation,
@@ -576,6 +578,7 @@ public struct OpenAIResponsesModel: LanguageModel, Sendable {
             case "response.output_text.delta", "response.refusal.delta":
                 let delta = try streamContext.requiredString(object, "delta", path: "/delta")
                 if !delta.isEmpty {
+                    try budget.consume(delta, providerID: streamContext.providerID, modelID: streamContext.modelID, requestID: streamContext.requestID)
                     try yieldStreamEvent(.textDelta(delta), continuation: continuation, context: streamContext)
                 }
             case "response.completed", "response.incomplete":

@@ -148,6 +148,8 @@ enum AnthropicErrors {
     }
 
     /// Parses an HTTP `Retry-After` header expressed in seconds.
+    ///
+    /// Unrepresentable, non-finite or negative hints are discarded instead of trapping.
     static func retryAfter(from headers: HTTPHeaders) -> Duration? {
         guard let raw = headers["retry-after"]?.trimmingCharacters(in: .whitespacesAndNewlines),
               !raw.isEmpty,
@@ -157,9 +159,9 @@ enum AnthropicErrors {
         else {
             return nil
         }
-        let milliseconds = seconds * 1000
-        guard milliseconds <= Double(Int.max) else { return nil }
-        return .milliseconds(Int(milliseconds))
+        let milliseconds = (seconds * 1000).rounded()
+        guard let millisecondsInt = Int(exactly: milliseconds) else { return nil }
+        return .milliseconds(millisecondsInt)
     }
 
     /// Restricts provider-supplied identifiers to a short safe token for use in messages.

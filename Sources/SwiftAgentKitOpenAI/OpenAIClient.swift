@@ -512,8 +512,10 @@ func safeOpenAIRequestID(_ value: String?) -> String? {
 func openAIRetryAfter(from headers: HTTPHeaders) -> Duration? {
     if let rawMilliseconds = headers["retry-after-ms"]?.trimmingCharacters(in: .whitespacesAndNewlines),
        let milliseconds = Double(rawMilliseconds), milliseconds.isFinite, milliseconds >= 0 {
-        let clamped = min(milliseconds, Double(Int64.max / 2))
-        return .milliseconds(Int64(clamped.rounded()))
+        let rounded = milliseconds.rounded()
+        if let wholeMilliseconds = Int64(exactly: rounded) {
+            return .milliseconds(wholeMilliseconds)
+        }
     }
     guard let raw = headers["retry-after"]?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
         return nil
@@ -531,11 +533,17 @@ func openAIRetryAfter(from headers: HTTPHeaders) -> Duration? {
     return openAIDuration(seconds: max(delta, 0))
 }
 
-private func openAIDuration(seconds: Double) -> Duration {
-    let clamped = min(max(seconds, 0), Double(Int64.max / 2))
-    let whole = floor(clamped)
-    let fractional = clamped - whole
-    return Duration(secondsComponent: Int64(whole), attosecondsComponent: Int64(fractional * 1e18))
+private func openAIDuration(seconds: Double) -> Duration? {
+    guard seconds.isFinite, seconds >= 0 else { return nil }
+    if seconds == 0 { return .zero }
+    let whole = seconds.rounded(.towardZero)
+    let fractional = seconds - whole
+    guard let wholeSeconds = Int64(exactly: whole),
+          let attoseconds = Int64(exactly: (fractional * 1e18).rounded(.towardZero))
+    else {
+        return nil
+    }
+    return Duration(secondsComponent: wholeSeconds, attosecondsComponent: attoseconds)
 }
 
 extension OpenAIProtocolContext {

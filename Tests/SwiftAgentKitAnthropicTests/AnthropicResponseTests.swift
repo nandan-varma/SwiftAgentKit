@@ -501,4 +501,44 @@ struct AnthropicResponseTests {
             ]),
         ]).encodedData()
     }
+    @Test("Retry-After parsing discards huge non-finite and negative hints without trapping")
+    func retryAfterEdgeCases() async throws {
+        let valid = HTTPHeaders(["retry-after": "7"])
+        #expect(AnthropicErrors.retryAfter(from: valid) == .seconds(7))
+        let fractional = HTTPHeaders(["retry-after": "0.0015"])
+        #expect(AnthropicErrors.retryAfter(from: fractional) == .milliseconds(2))
+        let zero = HTTPHeaders(["retry-after": "0"])
+        #expect(AnthropicErrors.retryAfter(from: zero) == .zero)
+        for raw in [
+            "1e30",
+            "1e308",
+            "10000000000000000",
+            "9223372036854776",
+            "NaN",
+            "nan",
+            "Infinity",
+            "inf",
+            "-5",
+            "-0.001",
+            "not-a-number",
+            "",
+        ] {
+            #expect(AnthropicErrors.retryAfter(from: HTTPHeaders(["retry-after": raw])) == nil, "Expected nil for \(raw)")
+        }
+        // Provider errors surface the discarded hint as nil rather than trapping.
+        let transport = MockTransport(onSend: { _ in
+            HTTPResponse(
+                statusCode: 429,
+                headers: HTTPHeaders(["retry-after": "1e30"]),
+                body: Data()
+            )
+        })
+        let error = await captureAIError {
+            try await makeModel(transport: transport).generate(ModelRequest(messages: [.user("Hi")]))
+        }
+        let aiError = try #require(error)
+        #expect(aiError.kind == .providerStatus(429))
+        #expect(aiError.retryAfter == nil)
+    }
+
 }

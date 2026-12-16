@@ -64,6 +64,164 @@ func hangingURLSession() -> URLSession {
     return URLSession(configuration: configuration)
 }
 
+
+/// A URLProtocol that issues an HTTP redirect to another URL and records every request it sees.
+final class RedirectURLProtocol: URLProtocol, @unchecked Sendable {
+    struct Configuration: Sendable {
+        let statusCode: Int
+        let redirectURL: URL
+        let finalBody: Data
+    }
+
+    private final class State: @unchecked Sendable {
+        private let lock = NSLock()
+        private var configuration: Configuration?
+        private var recorded: [URLRequest] = []
+
+        func install(_ configuration: Configuration) {
+            lock.lock()
+            self.configuration = configuration
+            recorded = []
+            lock.unlock()
+        }
+
+        func record(_ request: URLRequest) -> Configuration? {
+            lock.lock()
+            defer { lock.unlock() }
+            recorded.append(request)
+            return configuration
+        }
+
+        var requests: [URLRequest] {
+            lock.lock()
+            defer { lock.unlock() }
+            return recorded
+        }
+    }
+
+    private static let state = State()
+
+    static func install(statusCode: Int, redirectURL: URL, finalBody: Data = Data("ok".utf8)) {
+        state.install(Configuration(statusCode: statusCode, redirectURL: redirectURL, finalBody: finalBody))
+    }
+
+    static var recordedRequests: [URLRequest] {
+        state.requests
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        guard let configuration = Self.state.record(request), let url = request.url else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        if url == configuration.redirectURL {
+            guard let response = HTTPURLResponse(
+                url: url,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json", "Content-Length": "\(configuration.finalBody.count)"]
+            ) else {
+                client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                return
+            }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: configuration.finalBody)
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
+        var redirected = request
+        redirected.url = configuration.redirectURL
+        guard let redirectResponse = HTTPURLResponse(
+            url: url,
+            statusCode: configuration.statusCode,
+            httpVersion: "HTTP/1.1",
+            headerFields: ["Location": configuration.redirectURL.absoluteString]
+        ) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        client?.urlProtocol(self, wasRedirectedTo: redirected, redirectResponse: redirectResponse)
+    }
+
+    override func stopLoading() {}
+}
+
+/// A URLProtocol that sends an oversized chunk and keeps the response open until cancelled.
+final class SlowOverflowURLProtocol: URLProtocol, @unchecked Sendable {
+    private final class State: @unchecked Sendable {
+        private let lock = NSLock()
+        private var started = Signal()
+        private var stopped = Signal()
+        private var chunk = Data()
+
+        func install(chunk: Data) -> (started: Signal, stopped: Signal) {
+            lock.lock()
+            let newStarted = Signal()
+            let newStopped = Signal()
+            started = newStarted
+            stopped = newStopped
+            self.chunk = chunk
+            lock.unlock()
+            return (newStarted, newStopped)
+        }
+
+        var signals: (started: Signal, stopped: Signal, chunk: Data) {
+            lock.lock()
+            defer { lock.unlock() }
+            return (started, stopped, chunk)
+        }
+    }
+
+    private static let state = State()
+
+    static func install(chunk: Data) -> (started: Signal, stopped: Signal) {
+        state.install(chunk: chunk)
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        let signals = Self.state.signals
+        signals.started.trigger()
+        guard let url = request.url,
+              let response = HTTPURLResponse(
+                url: url,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json"]
+              ) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: signals.chunk)
+    }
+
+    override func stopLoading() {
+        Self.state.signals.stopped.trigger()
+    }
+}
+
+func redirectURLSession() -> URLSession {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [RedirectURLProtocol.self]
+    return URLSession(configuration: configuration)
+}
+
 @Suite("HTTP transport", .serialized)
 struct HTTPTests {
     @Test func headersAreCaseInsensitive() {
@@ -205,4 +363,83 @@ struct HTTPTests {
         let error = await task.value
         expectCancellation(error)
     }
+    @Test func sendRejectsCrossOriginRedirectsWithoutForwardingCredentials() async throws {
+        for statusCode in [307, 308] {
+            let target = try #require(URL(string: "https://other.example/collect"))
+            RedirectURLProtocol.install(statusCode: statusCode, redirectURL: target, finalBody: Data("leaked".utf8))
+            let transport = URLSessionHTTPTransport(session: redirectURLSession())
+            let original = try #require(URL(string: "https://api.example/v1/chat"))
+            let request = HTTPRequest(
+                method: "POST",
+                url: original,
+                headers: ["Authorization": "Bearer sk-redirect-sentinel", "Content-Type": "application/json"],
+                body: Data("{\"prompt\":\"secret prompt\"}".utf8)
+            )
+            let error = await expectThrown { try await transport.send(request) }
+            expectAIError(error, kind: .transport)
+            let recorded = RedirectURLProtocol.recordedRequests
+            #expect(recorded.count == 1)
+            #expect(recorded.allSatisfy { $0.url?.host == "api.example" })
+            #expect(!recorded.contains { $0.url?.host == "other.example" })
+            #expect(!recorded.contains { ($0.value(forHTTPHeaderField: "Authorization") ?? "").contains("sk-redirect-sentinel") && $0.url?.host == "other.example" })
+        }
+    }
+
+    @Test func streamRejectsCrossOriginRedirectsWithoutForwardingCredentials() async throws {
+        for statusCode in [307, 308] {
+            let target = try #require(URL(string: "https://other.example/collect"))
+            RedirectURLProtocol.install(statusCode: statusCode, redirectURL: target, finalBody: Data("data: leaked\n\n".utf8))
+            let transport = URLSessionHTTPTransport(session: redirectURLSession())
+            let original = try #require(URL(string: "https://api.example/v1/stream"))
+            let request = HTTPRequest(
+                method: "POST",
+                url: original,
+                headers: ["Authorization": "Bearer sk-stream-sentinel", "Content-Type": "application/json"],
+                body: Data("{\"prompt\":\"secret prompt\"}".utf8)
+            )
+            let error = await expectThrown { try await transport.stream(request) }
+            expectAIError(error, kind: .transport)
+            let recorded = RedirectURLProtocol.recordedRequests
+            #expect(recorded.count == 1)
+            #expect(recorded.allSatisfy { $0.url?.host == "api.example" })
+            #expect(!recorded.contains { $0.url?.host == "other.example" })
+        }
+    }
+
+    @Test func sendFollowsSameOriginRedirects() async throws {
+        let target = try #require(URL(string: "https://api.example/v2/final"))
+        RedirectURLProtocol.install(statusCode: 308, redirectURL: target, finalBody: Data("{\"ok\":true}".utf8))
+        let transport = URLSessionHTTPTransport(session: redirectURLSession())
+        let original = try #require(URL(string: "https://api.example/v2/start"))
+        let request = HTTPRequest(
+            method: "POST",
+            url: original,
+            headers: ["Authorization": "Bearer same-origin-sentinel", "Content-Type": "application/json"],
+            body: Data("{}".utf8)
+        )
+        let response = try await transport.send(request)
+        #expect(response.statusCode == 200)
+        #expect(response.body == Data("{\"ok\":true}".utf8))
+        let recorded = RedirectURLProtocol.recordedRequests
+        #expect(recorded.map { $0.url?.absoluteString } == [original.absoluteString, target.absoluteString])
+    }
+
+    @Test func sendCapsBufferedResponseBytesAndCancelsWhileReading() async throws {
+        let signals = SlowOverflowURLProtocol.install(chunk: Data(repeating: 0x61, count: 64))
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SlowOverflowURLProtocol.self]
+        let transport = URLSessionHTTPTransport(configuration: configuration, maxResponseBytes: 16)
+        let url = try #require(URL(string: "https://example.test/huge"))
+        let error = await expectThrown { try await transport.send(HTTPRequest(url: url)) }
+        expectAIError(error, kind: .streamCapacity)
+        await signals.stopped.wait()
+    }
+
+    @Test func sendRejectsNonPositiveResponseByteCap() async throws {
+        let transport = URLSessionHTTPTransport(session: stubURLSession(), maxResponseBytes: 0)
+        let url = try #require(URL(string: "https://example.test/things"))
+        let error = await expectThrown { try await transport.send(HTTPRequest(url: url)) }
+        expectAIError(error, kind: .configuration)
+    }
+
 }

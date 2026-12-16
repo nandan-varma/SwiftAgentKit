@@ -160,45 +160,70 @@ public protocol HTTPTransport: Sendable {
 /// stream throws an ``AIError`` with kind ``AIError/Kind/streamCapacity``.
 public struct URLSessionHTTPTransport: HTTPTransport, Sendable {
     private let session: URLSession
+    private let maxResponseBytes: Int
 
     /// Creates a transport that owns a session built from the supplied configuration.
-    public init(configuration: URLSessionConfiguration = .ephemeral) {
+    ///
+    /// - Parameters:
+    ///   - configuration: Session configuration copied for each request.
+    ///   - maxResponseBytes: Maximum buffered response body size accepted by `send(_:)`.
+    ///     Defaults to `JSONParsingLimits.default.maxBytes` (1 MiB).
+    public init(
+        configuration: URLSessionConfiguration = .ephemeral,
+        maxResponseBytes: Int = JSONParsingLimits.default.maxBytes
+    ) {
         self.session = URLSession(configuration: configuration)
+        self.maxResponseBytes = maxResponseBytes
     }
 
-    /// Creates a transport that sends buffered requests through an existing session.
+    /// Creates a transport that sends requests through an existing session.
     ///
-    /// Streaming requests use a per-request session copied from the supplied session's
-    /// configuration so that a private data delegate can be attached.
-    public init(session: URLSession) {
+    /// Each request uses a per-request session copied from the supplied session's configuration
+    /// so that a private delegate can enforce redirect and response-size policies.
+    ///
+    /// - Parameters:
+    ///   - session: Session whose configuration is copied for each request.
+    ///   - maxResponseBytes: Maximum buffered response body size accepted by `send(_:)`.
+    ///     Defaults to `JSONParsingLimits.default.maxBytes` (1 MiB).
+    public init(
+        session: URLSession,
+        maxResponseBytes: Int = JSONParsingLimits.default.maxBytes
+    ) {
         self.session = session
+        self.maxResponseBytes = maxResponseBytes
     }
 
     /// Sends a request and buffers the complete response body.
+    ///
+    /// Cross-origin redirects (scheme, host or port changes) are rejected with a transport
+    /// `AIError`, and the body is capped while reading so an oversized response is not
+    /// downloaded in full.
     public func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         if Task.isCancelled {
             throw CancellationError()
         }
+        guard maxResponseBytes > 0 else {
+            throw AIError(kind: .configuration, message: "URLSessionHTTPTransport.maxResponseBytes must be greater than zero.")
+        }
+        let delegate = URLSessionBufferedDelegate(originalURL: request.url, maxBytes: maxResponseBytes)
+        let requestSession = URLSession(configuration: session.configuration, delegate: delegate, delegateQueue: nil)
+        let task = requestSession.dataTask(with: makeURLRequest(request))
+        delegate.attach(task: task, session: requestSession)
+        task.resume()
         do {
-            let (data, response) = try await session.data(for: makeURLRequest(request))
-            guard let http = response as? HTTPURLResponse else {
-                throw AIError(kind: .malformedProtocol, message: "HTTP transport received a non-HTTP response.")
+            return try await withTaskCancellationHandler {
+                try await delegate.waitForResponse()
+            } onCancel: {
+                delegate.cancel()
             }
-            let headers = HTTPHeaders(http.allHeaderFields.reduce(into: [String: String]()) { result, entry in
-                if let name = entry.key as? String, let value = entry.value as? String {
-                    result[name] = value
-                } else if let name = entry.key as? String {
-                    result[name] = String(describing: entry.value)
-                }
-            })
-            return HTTPResponse(statusCode: http.statusCode, headers: headers, body: data)
-        } catch let error as AIError {
-            throw error
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch let error as URLError {
-            throw mapURLError(error)
         } catch {
+            requestSession.invalidateAndCancel()
+            if error is CancellationError {
+                throw CancellationError()
+            }
+            if let aiError = error as? AIError {
+                throw aiError
+            }
             if Task.isCancelled {
                 throw CancellationError()
             }
@@ -214,7 +239,7 @@ public struct URLSessionHTTPTransport: HTTPTransport, Sendable {
         // URLSession may deliver bursty body chunks before the consumer attaches its
         // iterator (especially on Linux); keep a bounded but generous chunk buffer.
         let (byteStream, byteContinuation) = AsyncThrowingStream<Data, Error>.makeStream(bufferingPolicy: .bufferingOldest(1024))
-        let delegate = URLSessionStreamDelegate(continuation: byteContinuation)
+        let delegate = URLSessionStreamDelegate(continuation: byteContinuation, originalURL: request.url)
         let configuration = session.configuration
         let streamSession = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
         let task = streamSession.dataTask(with: makeURLRequest(request))
@@ -260,6 +285,53 @@ public struct URLSessionHTTPTransport: HTTPTransport, Sendable {
     }
 }
 
+private func makeHTTPHeaders(from http: HTTPURLResponse) -> HTTPHeaders {
+    HTTPHeaders(http.allHeaderFields.reduce(into: [String: String]()) { result, entry in
+        if let name = entry.key as? String, let value = entry.value as? String {
+            result[name] = value
+        } else if let name = entry.key as? String {
+            result[name] = String(describing: entry.value)
+        }
+    })
+}
+
+private enum HTTPRedirectPolicy {
+    static func rejectionError(originalURL: URL, redirectURL: URL?) -> AIError? {
+        guard let redirectURL, sameOrigin(originalURL, redirectURL) else {
+            return AIError(kind: .transport, message: "Rejected a cross-origin HTTP redirect.")
+        }
+        return nil
+    }
+
+    private static func sameOrigin(_ original: URL, _ redirect: URL) -> Bool {
+        guard let originalScheme = original.scheme?.lowercased(),
+              let redirectScheme = redirect.scheme?.lowercased(),
+              originalScheme == redirectScheme,
+              let originalHost = original.host?.lowercased(),
+              let redirectHost = redirect.host?.lowercased(),
+              !originalHost.isEmpty,
+              originalHost == redirectHost
+        else {
+            return false
+        }
+        return effectivePort(original) == effectivePort(redirect)
+    }
+
+    private static func effectivePort(_ url: URL) -> Int? {
+        if let port = url.port {
+            return port
+        }
+        switch url.scheme?.lowercased() {
+        case "https":
+            return 443
+        case "http":
+            return 80
+        default:
+            return nil
+        }
+    }
+}
+
 private func mapURLError(_ error: URLError) -> any Error {
     switch error.code {
     case .cancelled:
@@ -279,6 +351,7 @@ private struct HTTPResponseHead: Sendable {
 private final class URLSessionStreamDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private let continuation: AsyncThrowingStream<Data, Error>.Continuation
+    private let originalURL: URL
     private var headContinuation: CheckedContinuation<HTTPResponseHead, Error>?
     private var deliveredHead: HTTPResponseHead?
     private var headError: (any Error)?
@@ -286,8 +359,9 @@ private final class URLSessionStreamDelegate: NSObject, URLSessionDataDelegate, 
     private var session: URLSession?
     private var bodyFinished = false
 
-    init(continuation: AsyncThrowingStream<Data, Error>.Continuation) {
+    init(continuation: AsyncThrowingStream<Data, Error>.Continuation, originalURL: URL) {
         self.continuation = continuation
+        self.originalURL = originalURL
         super.init()
     }
 
@@ -301,14 +375,14 @@ private final class URLSessionStreamDelegate: NSObject, URLSessionDataDelegate, 
     func waitForHead() async throws -> HTTPResponseHead {
         try await withCheckedThrowingContinuation { continuation in
             lock.lock()
-            if let deliveredHead {
-                lock.unlock()
-                continuation.resume(returning: deliveredHead)
-                return
-            }
             if let headError {
                 lock.unlock()
                 continuation.resume(throwing: headError)
+                return
+            }
+            if let deliveredHead {
+                lock.unlock()
+                continuation.resume(returning: deliveredHead)
                 return
             }
             headContinuation = continuation
@@ -341,20 +415,36 @@ private final class URLSessionStreamDelegate: NSObject, URLSessionDataDelegate, 
 
     func urlSession(
         _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        if let error = HTTPRedirectPolicy.rejectionError(originalURL: originalURL, redirectURL: request.url) {
+            finishHead(throwing: error)
+            finishBody(throwing: error, cancelTask: true)
+            completionHandler(nil)
+            return
+        }
+        completionHandler(request)
+    }
+
+    func urlSession(
+        _ session: URLSession,
         dataTask: URLSessionDataTask,
         didReceive response: URLResponse,
         completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
     ) {
+        lock.lock()
+        let alreadyFailed = bodyFinished || headError != nil
+        lock.unlock()
+        if alreadyFailed {
+            completionHandler(.cancel)
+            return
+        }
         let head: HTTPResponseHead
         if let http = response as? HTTPURLResponse {
-            let headers = HTTPHeaders(http.allHeaderFields.reduce(into: [String: String]()) { result, entry in
-                if let name = entry.key as? String, let value = entry.value as? String {
-                    result[name] = value
-                } else if let name = entry.key as? String {
-                    result[name] = String(describing: entry.value)
-                }
-            })
-            head = HTTPResponseHead(statusCode: http.statusCode, headers: headers)
+            head = HTTPResponseHead(statusCode: http.statusCode, headers: makeHTTPHeaders(from: http))
         } else {
             let error = AIError(kind: .malformedProtocol, message: "HTTP transport received a non-HTTP response.")
             finishHead(throwing: error)
@@ -363,6 +453,11 @@ private final class URLSessionStreamDelegate: NSObject, URLSessionDataDelegate, 
             return
         }
         lock.lock()
+        if bodyFinished || headError != nil {
+            lock.unlock()
+            completionHandler(.cancel)
+            return
+        }
         let pending = headContinuation
         headContinuation = nil
         if pending == nil {
@@ -449,5 +544,190 @@ private final class URLSessionStreamDelegate: NSObject, URLSessionDataDelegate, 
         } else {
             continuation.finish()
         }
+    }
+}
+
+private final class URLSessionBufferedDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private let originalURL: URL
+    private let maxBytes: Int
+    private var continuation: CheckedContinuation<HTTPResponse, any Error>?
+    private var outcome: Result<HTTPResponse, any Error>?
+    private var pendingError: (any Error)?
+    private var statusCode: Int?
+    private var headers: HTTPHeaders?
+    private var body = Data()
+    private var task: URLSessionTask?
+    private var session: URLSession?
+    private var finished = false
+
+    init(originalURL: URL, maxBytes: Int) {
+        self.originalURL = originalURL
+        self.maxBytes = maxBytes
+        super.init()
+    }
+
+    func attach(task: URLSessionTask, session: URLSession) {
+        lock.lock()
+        self.task = task
+        self.session = session
+        lock.unlock()
+    }
+
+    func waitForResponse() async throws -> HTTPResponse {
+        try await withCheckedThrowingContinuation { continuation in
+            lock.lock()
+            if let outcome {
+                lock.unlock()
+                continuation.resume(with: outcome)
+                return
+            }
+            self.continuation = continuation
+            lock.unlock()
+        }
+    }
+
+    func cancel() {
+        complete(.failure(CancellationError()), cancelTask: true)
+    }
+
+    private func complete(_ result: Result<HTTPResponse, any Error>, cancelTask: Bool) {
+        lock.lock()
+        if finished {
+            lock.unlock()
+            return
+        }
+        finished = true
+        outcome = result
+        let waiter = continuation
+        continuation = nil
+        let currentTask = task
+        let currentSession = session
+        task = nil
+        session = nil
+        lock.unlock()
+        if cancelTask {
+            currentTask?.cancel()
+        }
+        waiter?.resume(with: result)
+        if cancelTask {
+            currentSession?.invalidateAndCancel()
+        } else {
+            currentSession?.finishTasksAndInvalidate()
+        }
+    }
+
+    private func recordFailure(_ error: any Error) {
+        lock.lock()
+        if pendingError == nil {
+            pendingError = error
+        }
+        lock.unlock()
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        if let error = HTTPRedirectPolicy.rejectionError(originalURL: originalURL, redirectURL: request.url) {
+            recordFailure(error)
+            completionHandler(nil)
+            complete(.failure(error), cancelTask: true)
+            return
+        }
+        completionHandler(request)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
+    ) {
+        lock.lock()
+        let failed = finished || pendingError != nil
+        lock.unlock()
+        if failed {
+            completionHandler(.cancel)
+            return
+        }
+        guard let http = response as? HTTPURLResponse else {
+            let error = AIError(kind: .malformedProtocol, message: "HTTP transport received a non-HTTP response.")
+            recordFailure(error)
+            completionHandler(.cancel)
+            complete(.failure(error), cancelTask: true)
+            return
+        }
+        if http.expectedContentLength > Int64(maxBytes) {
+            let error = AIError(kind: .streamCapacity, message: "HTTP response body exceeded the maximum size of \(maxBytes) bytes.")
+            recordFailure(error)
+            completionHandler(.cancel)
+            complete(.failure(error), cancelTask: true)
+            return
+        }
+        lock.lock()
+        if finished || pendingError != nil {
+            lock.unlock()
+            completionHandler(.cancel)
+            return
+        }
+        statusCode = http.statusCode
+        headers = makeHTTPHeaders(from: http)
+        lock.unlock()
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        var overflow: AIError?
+        lock.lock()
+        if !finished, pendingError == nil {
+            if data.count > maxBytes - body.count {
+                overflow = AIError(kind: .streamCapacity, message: "HTTP response body exceeded the maximum size of \(maxBytes) bytes.")
+                pendingError = overflow
+            } else {
+                body.append(data)
+            }
+        }
+        lock.unlock()
+        if let overflow {
+            complete(.failure(overflow), cancelTask: true)
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+        lock.lock()
+        if finished {
+            lock.unlock()
+            return
+        }
+        let recordedError = pendingError
+        let status = statusCode
+        let responseHeaders = headers ?? HTTPHeaders()
+        let responseBody = body
+        lock.unlock()
+        if let recordedError {
+            complete(.failure(recordedError), cancelTask: false)
+            return
+        }
+        if let error {
+            let mapped: any Error
+            if let urlError = error as? URLError {
+                mapped = mapURLError(urlError)
+            } else if error is CancellationError {
+                mapped = CancellationError()
+            } else {
+                mapped = AIError(kind: .transport, message: "The HTTP request failed.")
+            }
+            complete(.failure(mapped), cancelTask: false)
+            return
+        }
+        guard let status else {
+            complete(.failure(AIError(kind: .malformedProtocol, message: "HTTP transport received no response.")), cancelTask: false)
+            return
+        }
+        complete(.success(HTTPResponse(statusCode: status, headers: responseHeaders, body: responseBody)), cancelTask: false)
     }
 }

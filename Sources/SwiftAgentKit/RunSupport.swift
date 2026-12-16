@@ -250,6 +250,19 @@ func validateModelStep(
     if calls.isEmpty && step.finishReason == .toolCalls {
         throw AIError(kind: .malformedProtocol, message: "Model finished with a tool-call reason but proposed no tool calls.", providerID: identity.providerID, modelID: identity.modelID)
     }
+    if !calls.isEmpty {
+        switch step.finishReason {
+        case .length, .contentFilter, .refusal:
+            throw AIError(
+                kind: .malformedProtocol,
+                message: "Model proposed tool calls during an incomplete step (\(step.finishReason.description)).",
+                providerID: identity.providerID,
+                modelID: identity.modelID
+            )
+        default:
+            break
+        }
+    }
     if structured && !calls.isEmpty {
         throw AIError(kind: .malformedProtocol, message: "Model proposed tool calls for a structured-output request.", providerID: identity.providerID, modelID: identity.modelID)
     }

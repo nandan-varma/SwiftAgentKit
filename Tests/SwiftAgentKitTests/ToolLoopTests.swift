@@ -858,6 +858,46 @@ struct ToolLoopTests {
             #expect(!dumped.contains("secret prompt"))
         }
     }
+
+    @Test func incompleteStepsNeverDispatchToolCallsInGenerateOrStream() async throws {
+        for finishReason in [FinishReason.length, .contentFilter, .refusal] {
+            let spy = ToolSpy()
+            let step = ModelStep(
+                parts: [.toolCall(ToolCall(callID: "call_1", name: "lookup_airport", arguments: .object(["code": .string("SFO")])) )],
+                finishReason: finishReason
+            )
+            let generateModel = MockLanguageModel(replies: [.step(step)])
+            let generateError = await expectThrown {
+                try await generateText(
+                    model: generateModel,
+                    prompt: "x",
+                    tools: [makeSpyTool(spy)],
+                    runtime: AIRuntime(retry: .none)
+                )
+            }
+            expectAIError(generateError, kind: .malformedProtocol)
+            #expect(spy.inputs.isEmpty)
+
+            let streamModel = MockLanguageModel(replies: [.step(step)])
+            var streamError: (any Error)?
+            var sawToolResult = false
+            do {
+                for try await event in streamText(
+                    model: streamModel,
+                    prompt: "x",
+                    tools: [makeSpyTool(spy)],
+                    runtime: AIRuntime(retry: .none)
+                ) {
+                    if case .toolResult = event { sawToolResult = true }
+                }
+            } catch {
+                streamError = error
+            }
+            expectAIError(streamError, kind: .malformedProtocol)
+            #expect(spy.inputs.isEmpty)
+            #expect(!sawToolResult)
+        }
+    }
 }
 
 final class SnapshotRecorder: @unchecked Sendable {

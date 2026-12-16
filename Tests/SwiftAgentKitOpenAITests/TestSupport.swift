@@ -295,7 +295,7 @@ struct FixtureRecordedRequest: @unchecked Sendable {
     }
 }
 
-final class FixtureURLProtocol: URLProtocol, @unchecked Sendable {
+final class FixtureURLProtocol: URLProtocol {
     struct Configuration: @unchecked Sendable {
         var statusCode: Int
         var headers: [String: String]

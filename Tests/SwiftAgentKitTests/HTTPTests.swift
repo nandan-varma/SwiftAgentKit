@@ -5,7 +5,7 @@ import FoundationNetworking
 import Testing
 @testable import SwiftAgentKit
 
-final class HangingURLProtocol: URLProtocol, @unchecked Sendable {
+final class HangingURLProtocol: URLProtocol {
     private final class State: @unchecked Sendable {
         private let lock = NSLock()
         private var started: Signal?
@@ -66,7 +66,7 @@ func hangingURLSession() -> URLSession {
 
 
 /// A URLProtocol that issues an HTTP redirect to another URL and records every request it sees.
-final class RedirectURLProtocol: URLProtocol, @unchecked Sendable {
+final class RedirectURLProtocol: URLProtocol {
     struct Configuration: Sendable {
         let statusCode: Int
         let redirectURL: URL
@@ -155,7 +155,7 @@ final class RedirectURLProtocol: URLProtocol, @unchecked Sendable {
 }
 
 /// A URLProtocol that sends an oversized chunk and keeps the response open until cancelled.
-final class SlowOverflowURLProtocol: URLProtocol, @unchecked Sendable {
+final class SlowOverflowURLProtocol: URLProtocol {
     private final class State: @unchecked Sendable {
         private let lock = NSLock()
         private var started = Signal()
@@ -213,6 +213,25 @@ final class SlowOverflowURLProtocol: URLProtocol, @unchecked Sendable {
 
     override func stopLoading() {
         Self.state.signals.stopped.trigger()
+    }
+}
+
+private final class RedirectCompletion: @unchecked Sendable {
+    private let lock = NSLock()
+    private var called = false
+    private var request: URLRequest?
+
+    func record(_ request: URLRequest?) {
+        lock.lock()
+        called = true
+        self.request = request
+        lock.unlock()
+    }
+
+    var snapshot: (called: Bool, request: URLRequest?) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (called, request)
     }
 }
 
@@ -364,6 +383,10 @@ struct HTTPTests {
         expectCancellation(error)
     }
     @Test func sendRejectsCrossOriginRedirectsWithoutForwardingCredentials() async throws {
+#if canImport(FoundationNetworking)
+        // swift-corelibs-foundation URLProtocol cannot synthesize redirects; the delegate test below
+        // exercises the same production redirect guard on Linux.
+#else
         for statusCode in [307, 308] {
             let target = try #require(URL(string: "https://other.example/collect"))
             RedirectURLProtocol.install(statusCode: statusCode, redirectURL: target, finalBody: Data("leaked".utf8))
@@ -383,9 +406,13 @@ struct HTTPTests {
             #expect(!recorded.contains { $0.url?.host == "other.example" })
             #expect(!recorded.contains { ($0.value(forHTTPHeaderField: "Authorization") ?? "").contains("sk-redirect-sentinel") && $0.url?.host == "other.example" })
         }
+#endif
     }
 
     @Test func streamRejectsCrossOriginRedirectsWithoutForwardingCredentials() async throws {
+#if canImport(FoundationNetworking)
+        // Covered by the direct delegate test below on Linux.
+#else
         for statusCode in [307, 308] {
             let target = try #require(URL(string: "https://other.example/collect"))
             RedirectURLProtocol.install(statusCode: statusCode, redirectURL: target, finalBody: Data("data: leaked\n\n".utf8))
@@ -404,9 +431,13 @@ struct HTTPTests {
             #expect(recorded.allSatisfy { $0.url?.host == "api.example" })
             #expect(!recorded.contains { $0.url?.host == "other.example" })
         }
+#endif
     }
 
     @Test func sendFollowsSameOriginRedirects() async throws {
+#if canImport(FoundationNetworking)
+        // Covered by the direct delegate test below on Linux.
+#else
         let target = try #require(URL(string: "https://api.example/v2/final"))
         RedirectURLProtocol.install(statusCode: 308, redirectURL: target, finalBody: Data("{\"ok\":true}".utf8))
         let transport = URLSessionHTTPTransport(session: redirectURLSession())
@@ -422,6 +453,87 @@ struct HTTPTests {
         #expect(response.body == Data("{\"ok\":true}".utf8))
         let recorded = RedirectURLProtocol.recordedRequests
         #expect(recorded.map { $0.url?.absoluteString } == [original.absoluteString, target.absoluteString])
+#endif
+    }
+
+    @Test func redirectPolicyAndDelegatesRejectCrossOriginAndAllowSameOrigin() async throws {
+        let original = try #require(URL(string: "https://api.example:8443/v1/chat"))
+        let sameOrigin = try #require(URL(string: "https://api.example:8443/v2/chat"))
+        let hostChange = try #require(URL(string: "https://other.example:8443/v2/chat"))
+        let schemeChange = try #require(URL(string: "http://api.example:8443/v2/chat"))
+        let portChange = try #require(URL(string: "https://api.example:9443/v2/chat"))
+        let defaultPortSame = try #require(URL(string: "https://api.example/v2/chat"))
+
+        #expect(HTTPRedirectPolicy.rejectionError(originalURL: original, redirectURL: sameOrigin) == nil)
+        #expect(HTTPRedirectPolicy.rejectionError(originalURL: defaultPortSame, redirectURL: URL(string: "https://api.example:443/v2")) == nil)
+        for target in [hostChange, schemeChange, portChange] {
+            let error = try #require(HTTPRedirectPolicy.rejectionError(originalURL: original, redirectURL: target))
+            #expect(error.kind == .transport)
+        }
+
+        let session = URLSession(configuration: .ephemeral)
+        let task = session.dataTask(with: original)
+        for statusCode in [307, 308] {
+            let response = try #require(HTTPURLResponse(
+                url: original,
+                statusCode: statusCode,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Location": hostChange.absoluteString]
+            ))
+            var redirected = URLRequest(url: hostChange)
+            redirected.setValue("Bearer sk-delegate-sentinel", forHTTPHeaderField: "Authorization")
+
+            let buffered = URLSessionBufferedDelegate(originalURL: original, maxBytes: 1024)
+            let bufferedCompletion = RedirectCompletion()
+            buffered.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: redirected) {
+                bufferedCompletion.record($0)
+            }
+            #expect(bufferedCompletion.snapshot.called)
+            #expect(bufferedCompletion.snapshot.request == nil)
+            let bufferedError = await expectThrown { try await buffered.waitForResponse() }
+            expectAIError(bufferedError, kind: .transport)
+
+            let (bytes, byteContinuation) = AsyncThrowingStream<Data, Error>.makeStream()
+            _ = bytes
+            let streamDelegate = URLSessionStreamDelegate(continuation: byteContinuation, originalURL: original)
+            let streamCompletion = RedirectCompletion()
+            streamDelegate.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: redirected) {
+                streamCompletion.record($0)
+            }
+            byteContinuation.finish()
+            #expect(streamCompletion.snapshot.called)
+            #expect(streamCompletion.snapshot.request == nil)
+            let streamError = await expectThrown { try await streamDelegate.waitForHead() }
+            expectAIError(streamError, kind: .transport)
+
+            // Same-origin redirects are allowed through to URLSession.
+            let bufferedAllowed = URLSessionBufferedDelegate(originalURL: original, maxBytes: 1024)
+            let allowedCompletion = RedirectCompletion()
+            var sameRequest = URLRequest(url: sameOrigin)
+            sameRequest.setValue("Bearer sk-delegate-sentinel", forHTTPHeaderField: "Authorization")
+            let allowedResponse = try #require(HTTPURLResponse(
+                url: original,
+                statusCode: statusCode,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Location": sameOrigin.absoluteString]
+            ))
+            bufferedAllowed.urlSession(session, task: task, willPerformHTTPRedirection: allowedResponse, newRequest: sameRequest) {
+                allowedCompletion.record($0)
+            }
+            #expect(allowedCompletion.snapshot.called)
+            #expect(allowedCompletion.snapshot.request == sameRequest)
+
+            let (allowedBytes, allowedContinuation) = AsyncThrowingStream<Data, Error>.makeStream()
+            _ = allowedBytes
+            let allowedStream = URLSessionStreamDelegate(continuation: allowedContinuation, originalURL: original)
+            let allowedStreamCompletion = RedirectCompletion()
+            allowedStream.urlSession(session, task: task, willPerformHTTPRedirection: allowedResponse, newRequest: sameRequest) {
+                allowedStreamCompletion.record($0)
+            }
+            allowedContinuation.finish()
+            #expect(allowedStreamCompletion.snapshot.called)
+            #expect(allowedStreamCompletion.snapshot.request == sameRequest)
+        }
     }
 
     @Test func sendCapsBufferedResponseBytesAndCancelsWhileReading() async throws {

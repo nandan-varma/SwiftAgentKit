@@ -295,7 +295,7 @@ private func makeHTTPHeaders(from http: HTTPURLResponse) -> HTTPHeaders {
     })
 }
 
-private enum HTTPRedirectPolicy {
+enum HTTPRedirectPolicy {
     static func rejectionError(originalURL: URL, redirectURL: URL?) -> AIError? {
         guard let redirectURL, sameOrigin(originalURL, redirectURL) else {
             return AIError(kind: .transport, message: "Rejected a cross-origin HTTP redirect.")
@@ -343,12 +343,12 @@ private func mapURLError(_ error: URLError) -> any Error {
     }
 }
 
-private struct HTTPResponseHead: Sendable {
+struct HTTPResponseHead: Sendable {
     let statusCode: Int
     let headers: HTTPHeaders
 }
 
-private final class URLSessionStreamDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+final class URLSessionStreamDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private let continuation: AsyncThrowingStream<Data, Error>.Continuation
     private let originalURL: URL
@@ -547,7 +547,7 @@ private final class URLSessionStreamDelegate: NSObject, URLSessionDataDelegate, 
     }
 }
 
-private final class URLSessionBufferedDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+final class URLSessionBufferedDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private let originalURL: URL
     private let maxBytes: Int

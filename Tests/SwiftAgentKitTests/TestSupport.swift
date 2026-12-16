@@ -283,7 +283,7 @@ func stubURLSession() -> URLSession {
 }
 
 /// URLProtocol stub used for offline HTTP transport tests.
-final class StubURLProtocol: URLProtocol, @unchecked Sendable {
+final class StubURLProtocol: URLProtocol {
     struct Stub: Sendable {
         var statusCode: Int = 200
         var headers: [String: String] = ["Content-Type": "application/json"]

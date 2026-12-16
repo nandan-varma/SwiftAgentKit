@@ -267,6 +267,188 @@ private func writeJSONString(_ string: String, into output: inout String) {
     output += "\""
 }
 
+private struct NormalizedDecimal {
+    let negative: Bool
+    let digits: String
+    let exponent10: Int
+
+    var isZero: Bool {
+        digits.isEmpty
+    }
+}
+
+private func normalizedDecimalParts(from string: String) -> NormalizedDecimal? {
+    let bytes = Array(string.utf8)
+    guard !bytes.isEmpty else { return nil }
+    var index = 0
+    var negative = false
+    if bytes[index] == 0x2B {
+        index += 1
+    } else if bytes[index] == 0x2D {
+        negative = true
+        index += 1
+    }
+    guard index < bytes.count else { return nil }
+    let mantissaStart = index
+    var exponentIndex = index
+    while exponentIndex < bytes.count, bytes[exponentIndex] != 0x65, bytes[exponentIndex] != 0x45 {
+        exponentIndex += 1
+    }
+    var digits: [UInt8] = []
+    var fractionDigits = 0
+    var sawDot = false
+    for position in mantissaStart..<exponentIndex {
+        let byte = bytes[position]
+        if byte == 0x2E {
+            guard !sawDot else { return nil }
+            sawDot = true
+            continue
+        }
+        guard byte >= 0x30, byte <= 0x39 else { return nil }
+        digits.append(byte)
+        if sawDot {
+            fractionDigits += 1
+        }
+    }
+    guard !digits.isEmpty else { return nil }
+
+    var explicitExponent = 0
+    var exponentOverflow = false
+    if exponentIndex < bytes.count {
+        var cursor = exponentIndex + 1
+        var exponentNegative = false
+        if cursor < bytes.count, bytes[cursor] == 0x2B || bytes[cursor] == 0x2D {
+            exponentNegative = bytes[cursor] == 0x2D
+            cursor += 1
+        }
+        guard cursor < bytes.count else { return nil }
+        var magnitude = 0
+        for position in cursor..<bytes.count {
+            let byte = bytes[position]
+            guard byte >= 0x30, byte <= 0x39 else { return nil }
+            if magnitude > 1_000_000 {
+                exponentOverflow = true
+            } else {
+                magnitude = magnitude * 10 + Int(byte - 0x30)
+            }
+        }
+        explicitExponent = exponentNegative ? -magnitude : magnitude
+    }
+
+    var leading = 0
+    while leading < digits.count, digits[leading] == 0x30 {
+        leading += 1
+    }
+    if leading == digits.count {
+        return NormalizedDecimal(negative: false, digits: "", exponent10: 0)
+    }
+    var trailingEnd = digits.count
+    while trailingEnd > leading, digits[trailingEnd - 1] == 0x30 {
+        trailingEnd -= 1
+    }
+    let trailingZeros = digits.count - trailingEnd
+    guard !exponentOverflow else { return nil }
+    let (withoutFraction, fractionOverflow) = explicitExponent.subtractingReportingOverflow(fractionDigits)
+    guard !fractionOverflow else { return nil }
+    let (exponent10, trailingOverflow) = withoutFraction.addingReportingOverflow(trailingZeros)
+    guard !trailingOverflow else { return nil }
+    let significant = String(decoding: digits[leading..<trailingEnd], as: UTF8.self)
+    return NormalizedDecimal(negative: negative, digits: significant, exponent10: exponent10)
+}
+
+private func exactDecimalParts(of magnitude: Double) -> (digits: String, exponent10: Int) {
+    let bits = magnitude.bitPattern
+    let exponentBits = Int((bits >> 52) & 0x7FF)
+    let fractionBits = bits & 0x000F_FFFF_FFFF_FFFF
+    let mantissa: UInt64
+    let binaryExponent: Int
+    if exponentBits == 0 {
+        mantissa = fractionBits
+        binaryExponent = 1 - 1023 - 52
+    } else {
+        mantissa = fractionBits | (1 << 52)
+        binaryExponent = exponentBits - 1023 - 52
+    }
+
+    var limbs: [UInt32] = []
+    var remainingMantissa = mantissa
+    repeat {
+        limbs.append(UInt32(remainingMantissa % 1_000_000_000))
+        remainingMantissa /= 1_000_000_000
+    } while remainingMantissa > 0
+
+    func multiply(_ factor: UInt64) {
+        var carry: UInt64 = 0
+        for position in limbs.indices {
+            let product = UInt64(limbs[position]) * factor + carry
+            limbs[position] = UInt32(product % 1_000_000_000)
+            carry = product / 1_000_000_000
+        }
+        while carry > 0 {
+            limbs.append(UInt32(carry % 1_000_000_000))
+            carry /= 1_000_000_000
+        }
+    }
+
+    let exponent10: Int
+    if binaryExponent >= 0 {
+        for _ in 0..<binaryExponent {
+            multiply(2)
+        }
+        exponent10 = 0
+    } else {
+        let shift = -binaryExponent
+        let powersOfFive: [UInt64] = [
+            1, 5, 25, 125, 625, 3_125, 15_625, 78_125, 390_625,
+            1_953_125, 9_765_625, 48_828_125, 244_140_625, 1_220_703_125,
+        ]
+        var remaining = shift
+        while remaining > 0 {
+            let chunk = min(remaining, 13)
+            multiply(powersOfFive[chunk])
+            remaining -= chunk
+        }
+        exponent10 = -shift
+    }
+
+    var rendered = String(limbs[limbs.count - 1])
+    if limbs.count > 1 {
+        for position in stride(from: limbs.count - 2, through: 0, by: -1) {
+            let part = String(limbs[position])
+            rendered += String(repeating: "0", count: 9 - part.count) + part
+        }
+    }
+    var end = rendered.endIndex
+    var trailingZeros = 0
+    while end > rendered.startIndex {
+        let previous = rendered.index(before: end)
+        if rendered[previous] == "0" {
+            end = previous
+            trailingZeros += 1
+        } else {
+            break
+        }
+    }
+    return (String(rendered[..<end]), exponent10 + trailingZeros)
+}
+
+private func numberTokenMatchesDouble(token: String, value: Double) -> Bool {
+    guard let parsed = normalizedDecimalParts(from: token) else { return false }
+    if parsed.isZero {
+        return value == 0
+    }
+    guard value != 0, parsed.negative == (value < 0) else { return false }
+    if let shortest = normalizedDecimalParts(from: value.description),
+       !shortest.isZero,
+       shortest.negative == parsed.negative,
+       shortest.digits == parsed.digits,
+       shortest.exponent10 == parsed.exponent10 {
+        return true
+    }
+    let exact = exactDecimalParts(of: abs(value))
+    return exact.digits == parsed.digits && exact.exponent10 == parsed.exponent10
+}
+
 private struct StrictJSONParser {
     let bytes: [UInt8]
     let limits: JSONParsingLimits
@@ -531,6 +713,9 @@ private struct StrictJSONParser {
         }
         guard value.isFinite, abs(value) <= JSONValue.maxSupportedNumberMagnitude else {
             throw failure("number is outside the supported range")
+        }
+        guard numberTokenMatchesDouble(token: token, value: value) else {
+            throw failure("number cannot be represented exactly")
         }
         return value
     }

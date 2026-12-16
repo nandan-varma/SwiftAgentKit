@@ -62,6 +62,26 @@ struct JSONValueTests {
         expectAIError(error, kind: .invalidJSON)
     }
 
+    @Test func rejectsLossyDecimalTokensAndPreservesExactValues() async throws {
+        for token in [
+            "1.0000000000000001",
+            "-1.0000000000000001",
+            "0.10000000000000001",
+            "0.30000000000000005",
+            "1e999999",
+        ] {
+            let error = await expectThrown { try JSONValue(parsing: token) }
+            expectAIError(error, kind: .invalidJSON)
+        }
+        #expect(try JSONValue(parsing: "0.1") == .number(0.1))
+        #expect(try JSONValue(parsing: "0.30000000000000004") == .number(0.30000000000000004))
+        #expect(try JSONValue(parsing: "1.0000000000000002") == .number(1.0000000000000002))
+        #expect(try JSONValue(parsing: "1.2300") == .number(1.23))
+        #expect(try JSONValue(parsing: "-0") == .number(-0.0))
+        let exactTenth = "0.1000000000000000055511151231257827021181583404541015625"
+        #expect(try JSONValue(parsing: exactTenth) == .number(0.1))
+    }
+
     @Test func rejectsUnsupportedNumericRanges() async throws {
         let big = await expectThrown { try JSONValue(parsing: "9007199254740992") }
         expectAIError(big, kind: .invalidJSON)

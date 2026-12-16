@@ -15,8 +15,8 @@
     "stop" : [
       "END"
     ],
-    "temperature" : 0.29999999999999999,
-    "top_p" : 0.80000000000000004
+    "temperature" : 0.3,
+    "top_p" : 0.8
   },
   "headers" : {
     "accept" : "application/json",

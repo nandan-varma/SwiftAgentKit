@@ -205,4 +205,20 @@ struct SchemaTests {
         #expect(try nullable.validate(.null).isEmpty)
         #expect(try nullable.validate(.string("bad")).first?.code == .invalidFormat("date-time"))
     }
+    @Test func exactIntegerAndBoundsRejectLossyLiterals() async throws {
+        let integerSchema: Schema = .integer()
+        #expect(try integerSchema.validate(.number(1)).isEmpty)
+        let lossyInt = await expectThrown { try JSONValue(parsing: "1.0000000000000001") }
+        expectAIError(lossyInt, kind: .invalidJSON)
+
+        let unitRange: Schema = .number(minimum: 1, maximum: 1)
+        #expect(try unitRange.validate(try JSONValue(parsing: "1")).isEmpty)
+        let above = try JSONValue(parsing: "1.0000000000000002")
+        #expect(try unitRange.validate(above).map(\.code) == [.maximum(1)])
+        let below = try JSONValue(parsing: "0.9999999999999999")
+        #expect(try unitRange.validate(below).map(\.code) == [.minimum(1)])
+        let lossy = await expectThrown { try JSONValue(parsing: "1.0000000000000001") }
+        expectAIError(lossy, kind: .invalidJSON)
+    }
+
 }

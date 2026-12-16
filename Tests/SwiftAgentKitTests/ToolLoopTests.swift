@@ -859,6 +859,43 @@ struct ToolLoopTests {
         }
     }
 
+    @Test func nativeToolCallingRejectsExplicitStopWhenBeforeStarting() async throws {
+        let airport = makeLookupTool()
+        let native = RecordingNativeToolModel(step: ModelStep(text: "done"))
+        let generateError = await expectThrown {
+            try await generateText(
+                model: native,
+                prompt: "Which city?",
+                tools: [airport],
+                stopWhen: .stepCount(2)
+            )
+        }
+        expectAIError(generateError, kind: .unsupportedCapability)
+        #expect(native.requests.isEmpty)
+        #expect(native.toolNames.isEmpty)
+
+        let streamNative = RecordingNativeToolModel(step: ModelStep(text: "done"))
+        var streamError: (any Error)?
+        do {
+            for try await _ in streamText(
+                model: streamNative,
+                prompt: "Which city?",
+                tools: [airport],
+                stopWhen: .stepCount(2)
+            ) {}
+        } catch {
+            streamError = error
+        }
+        expectAIError(streamError, kind: .unsupportedCapability)
+        #expect(streamNative.requests.isEmpty)
+        #expect(streamNative.toolNames.isEmpty)
+
+        // stopWhen with a native model but no tools does not invoke the native tool path.
+        let plain = RecordingNativeToolModel(step: ModelStep(text: "done"))
+        let result = try await generateText(model: plain, prompt: "Hi", stopWhen: .stepCount(2))
+        #expect(result.text == "done")
+    }
+
     @Test func incompleteStepsNeverDispatchToolCallsInGenerateOrStream() async throws {
         for finishReason in [FinishReason.length, .contentFilter, .refusal] {
             let spy = ToolSpy()

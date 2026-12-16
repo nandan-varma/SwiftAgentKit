@@ -404,6 +404,16 @@ func usesNativeToolCalling(model: any LanguageModel, tools: [Tool]) -> Bool {
     !tools.isEmpty && (model is any NativeToolCallingModel)
 }
 
+func validateNativeToolOptions(model: any LanguageModel, tools: [Tool], stopWhen: StopCondition?) throws {
+    guard stopWhen != nil, usesNativeToolCalling(model: model, tools: tools) else { return }
+    throw AIError(
+        kind: .unsupportedCapability,
+        message: "stopWhen is not supported with native tool-calling models. Use the provider's native tool-call budget (for Apple Foundation Models, maxToolCalls) instead.",
+        providerID: model.identity.providerID,
+        modelID: model.identity.modelID
+    )
+}
+
 func validateNativeToolStep(_ step: ModelStep, model: any LanguageModel) throws {
     guard step.toolCalls.isEmpty else {
         throw AIError(
@@ -756,6 +766,7 @@ func executeGenerate<O: OutputSpec>(
     try validateStopCondition(stopWhen)
     try output.validateConfiguration()
     try runtime.validate()
+    try validateNativeToolOptions(model: model, tools: tools, stopWhen: stopWhen)
 
     let identity = model.identity
     let toolMap = Dictionary(uniqueKeysWithValues: tools.map { ($0.name, $0) })
@@ -968,6 +979,7 @@ func executeStream<O: OutputSpec>(
     try validateStopCondition(stopWhen)
     try output.validateConfiguration()
     try runtime.validate()
+    try validateNativeToolOptions(model: model, tools: tools, stopWhen: stopWhen)
     let runID = UUID()
     let startNanos = runtime.timeSource.nowNanoseconds()
     let identity = model.identity

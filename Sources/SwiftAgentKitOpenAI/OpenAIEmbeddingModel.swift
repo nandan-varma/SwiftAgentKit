@@ -151,3 +151,20 @@ public struct OpenAIEmbeddingModel: EmbeddingModel, Sendable {
         return EmbeddingBatch(embeddings: embeddings, usage: usage, modelID: resolvedModel)
     }
 }
+
+extension OpenAIEmbeddingModel: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    /// A description that omits credentials.
+    public var description: String {
+        "OpenAIEmbeddingModel(providerID: \(identity.providerID), modelID: \(identity.modelID))"
+    }
+
+    /// A debug description equal to description.
+    public var debugDescription: String {
+        description
+    }
+
+    /// An empty mirror so reflection and dumping never expose credentials.
+    public var customMirror: Mirror {
+        Mirror(self, children: [:], displayStyle: .struct)
+    }
+}

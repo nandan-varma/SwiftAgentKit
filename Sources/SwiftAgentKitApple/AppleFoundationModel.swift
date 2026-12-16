@@ -469,4 +469,40 @@ private func emitEvent(
         throw CancellationError()
     }
 }
+
+@available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
+extension AppleFoundationModelsProvider: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    /// A description with no sensitive state.
+    public var description: String {
+        "AppleFoundationModelsProvider()"
+    }
+
+    /// A debug description equal to description.
+    public var debugDescription: String {
+        description
+    }
+
+    /// An empty mirror so dumping never exposes request state.
+    public var customMirror: Mirror {
+        Mirror(self, children: [:], displayStyle: .struct)
+    }
+}
+
+@available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
+extension AppleFoundationModel: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    /// A description that omits request payloads.
+    public var description: String {
+        "AppleFoundationModel(providerID: \(identity.providerID), modelID: \(identity.modelID), maxToolCalls: \(maxToolCalls))"
+    }
+
+    /// A debug description equal to description.
+    public var debugDescription: String {
+        description
+    }
+
+    /// An empty mirror so retrieval and dumping never expose session state.
+    public var customMirror: Mirror {
+        Mirror(self, children: [:], displayStyle: .struct)
+    }
+}
 #endif

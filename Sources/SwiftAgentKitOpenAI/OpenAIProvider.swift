@@ -368,3 +368,37 @@ public struct OpenAICompatibleProvider: Sendable {
         )
     }
 }
+
+extension OpenAIProvider: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    /// A description that omits credentials and custom headers.
+    public var description: String {
+        "OpenAIProvider(baseURL: \(client.baseURL.absoluteString))"
+    }
+
+    /// A debug description equal to description that omits credentials.
+    public var debugDescription: String {
+        description
+    }
+
+    /// An empty mirror so reflection and dumping never expose credentials.
+    public var customMirror: Mirror {
+        Mirror(self, children: [:], displayStyle: .struct)
+    }
+}
+
+extension OpenAICompatibleProvider: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    /// A description that omits credentials and custom headers.
+    public var description: String {
+        "OpenAICompatibleProvider(baseURL: \(client.baseURL.absoluteString))"
+    }
+
+    /// A debug description equal to description that omits credentials.
+    public var debugDescription: String {
+        description
+    }
+
+    /// An empty mirror so reflection and dumping never expose credentials or headers.
+    public var customMirror: Mirror {
+        Mirror(self, children: [:], displayStyle: .struct)
+    }
+}

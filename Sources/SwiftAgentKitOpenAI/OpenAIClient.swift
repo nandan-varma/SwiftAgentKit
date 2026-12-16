@@ -892,3 +892,17 @@ func decodeResponsesContinuationPayload(
     }
     return (anchor, items)
 }
+
+extension OpenAIClient: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    var description: String {
+        "OpenAIClient(providerID: \(providerID), baseURL: \(baseURL.absoluteString))"
+    }
+
+    var debugDescription: String {
+        description
+    }
+
+    var customMirror: Mirror {
+        Mirror(self, children: [:], displayStyle: .struct)
+    }
+}

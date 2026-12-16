@@ -12,6 +12,20 @@ struct AnthropicConfiguration: Sendable {
     let transport: any HTTPTransport
 }
 
+extension AnthropicConfiguration: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    var description: String {
+        "AnthropicConfiguration(baseURL: \(baseURL.absoluteString))"
+    }
+
+    var debugDescription: String {
+        description
+    }
+
+    var customMirror: Mirror {
+        Mirror(self, children: [:], displayStyle: .struct)
+    }
+}
+
 /// A configured client for the Anthropic Messages API.
 ///
 /// Create a provider with your API key, then create model handles with `model(_:capabilities:)`:
@@ -106,7 +120,7 @@ public struct AnthropicProvider: Sendable {
     }
 }
 
-extension AnthropicProvider: CustomStringConvertible, CustomDebugStringConvertible {
+extension AnthropicProvider: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     /// A description that omits the API key.
     public var description: String {
         "AnthropicProvider(baseURL: \(configuration.baseURL.absoluteString))"
@@ -115,6 +129,11 @@ extension AnthropicProvider: CustomStringConvertible, CustomDebugStringConvertib
     /// A debug description equal to description that omits the API key.
     public var debugDescription: String {
         description
+    }
+
+    /// An empty mirror so reflection and dumping never expose the API key.
+    public var customMirror: Mirror {
+        Mirror(self, children: [:], displayStyle: .struct)
     }
 }
 
@@ -273,7 +292,7 @@ public struct AnthropicLanguageModel: LanguageModel, Sendable {
     }
 }
 
-extension AnthropicLanguageModel: CustomStringConvertible, CustomDebugStringConvertible {
+extension AnthropicLanguageModel: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     /// A description that omits credentials and request payloads.
     public var description: String {
         "AnthropicLanguageModel(providerID: \(identity.providerID), modelID: \(identity.modelID))"
@@ -282,5 +301,10 @@ extension AnthropicLanguageModel: CustomStringConvertible, CustomDebugStringConv
     /// A debug description equal to description.
     public var debugDescription: String {
         description
+    }
+
+    /// An empty mirror so reflection and dumping never expose credentials.
+    public var customMirror: Mirror {
+        Mirror(self, children: [:], displayStyle: .struct)
     }
 }

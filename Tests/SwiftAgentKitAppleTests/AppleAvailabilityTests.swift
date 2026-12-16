@@ -295,5 +295,23 @@ import Testing
             #expect(aiStreamError.path == "tools")
         }
     }
+    @Test func providerAndModelDescriptionsReflectionAndDumpAreSafe() {
+        if #available(macOS 26.0, iOS 26.0, visionOS 26.0, *) {
+            let provider = AppleFoundationModelsProvider()
+            let model = AppleFoundationModel(identity: AppleTestSupport.identity, maxToolCalls: 4)
+            var dumpedProvider = ""
+            dump(provider, to: &dumpedProvider)
+            var dumpedModel = ""
+            dump(model, to: &dumpedModel)
+            #expect(String(describing: provider).contains("AppleFoundationModelsProvider"))
+            #expect(String(describing: model).contains("AppleFoundationModel"))
+            #expect(String(reflecting: model).contains("AppleFoundationModel"))
+            #expect(!dumpedProvider.contains("secret"))
+            #expect(!dumpedModel.contains("secret"))
+            #expect(Mirror(reflecting: provider).children.isEmpty)
+            #expect(Mirror(reflecting: model).children.isEmpty)
+        }
+    }
+
 }
 #endif

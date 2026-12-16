@@ -1157,7 +1157,7 @@ private func streamLoop<O: OutputSpec>(
                     throw timeout
                 }
                 if error is CancellationError || Task.isCancelled {
-                    throw controller.mapCancellationIfNeeded(error)
+                    throw controller.mapCancellationIfNeeded(CancellationError())
                 }
                 let mapped = mapUnknownModelError(error, model: model)
                 emitStepFailure(runtime: runtime, runID: runID, stepNumber: stepNumber, identity: identity, start: stepStart, error: mapped)

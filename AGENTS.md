@@ -1,37 +1,26 @@
-# SwiftAgentKit
+# Agents working on SwiftAgentKit
 
-## Commands
+SwiftAgentKit 2.0 is a from-scratch rewrite. Read `docs/v2-design.md` before design changes. Keep one canonical implementation per concern and do not add v1 compatibility shims, fallbacks or legacy API.
 
-```bash
+## Build and test
+
+```sh
 swift build
 swift test
-swift test --filter AnthropicProviderRequestShapeTests   # one suite
-swift test --filter testHeaderUsesRawAPIKey              # one test
-swift package generate-documentation                     # DocC catalog
+swift build --package-path Examples
 ```
 
-Requires macOS 26+/Xcode 26+ (hard requirement of the real `FoundationModels` framework used by `FoundationProvider`).
+- The package targets Swift 6.2+ in Swift 6 language mode. Builds and tests must have zero warnings and every test passing.
+- On Linux only Foundation-based products exist (`SwiftAgentKit`, `SwiftAgentKitOpenAI`, `SwiftAgentKitAnthropic`, `SwiftAgentKitMacros`, `SwiftAgentKitTesting`); `Package.swift` adds Apple/UI targets conditionally. Import `FoundationNetworking` under `#if canImport(FoundationNetworking)` when using URLSession/URLProtocol in tests. The macOS/Linux CI lanes run the same `swift build --build-tests` and `swift test`.
+- `README.md` Swift blocks are mirrored in `Tests/SwiftAgentKitSnippetsTests`. Update the snippets test when README examples change; it must compile on every platform.
+- Provider test fixtures live in each test target's `Fixtures/` directory and are declared as resources in `Package.swift`. Do not add unhandled fixture files.
+- `@Schema` expansion output is asserted verbatim in `Tests/SwiftAgentKitMacrosTests`; update those expectations when the generated schema changes.
 
-## Tests
+## Rules
 
-- `*RequestShapeTests` are offline (mocked `URLSession`, `Tests/SwiftAgentKitTests/MockURLProtocol.swift`); catch provider protocol bugs there. The bare `AnthropicProviderTests`/`OpenAIProviderTests` are live.
-- Live tests self-skip via `XCTSkip` unless `.env.local` (copy `.env.local.example`) sets `OPENAI_API_KEY`/`ANTHROPIC_API_KEY`.
-- `FoundationProviderTests` use the on-device model and self-skip without Apple Intelligence.
-- `WeatherTool` tests hit the real keyless Open-Meteo API.
-
-## Gotchas
-
-- `Agent` is an actor: callers need `await` even on `streamResponse`. Both `respond(to:)` and `streamResponse(to:)` go through `resolveTurn` in `Sources/SwiftAgentKit/Core/Agent.swift`.
-- `LLMResponse` reports tool use on two separate channels: `toolCalls` (the `Agent` loop executes them: OpenAI, Anthropic) and `executedToolResults` (provider already ran them: `FoundationProvider`; `resolveTurn` returns immediately when set). Check both.
-- Anthropic: `system` is a top-level request field, not a message; tool round-trips need `tool_use`/`tool_result` content blocks (`AnthropicContentBlock`, `splitForAnthropic` in `AnthropicProvider.swift`).
-- `FoundationProvider` creates a fresh `LanguageModelSession` per call and flattens history into prompt text (`FoundationModelsBridge.renderPrompt`); deliberate, not a bug. `FoundationModelsToolAdapter.swift` is wholly under `#if canImport(FoundationModels)`.
-- Tools must be registered twice for Foundation: in `Agent(tools:)` and in `FoundationProvider(tools:)`. If the lists diverge, a tool silently becomes uncallable.
-- `JSONSchema` (swift-json-schema) has internal case storage, so it can't be switched on. Use `JSONSchema.asJSON()` from `Sources/SwiftAgentKit/Core/JSONSchema+RawJSON.swift` (encode, then SwiftyJSON).
-- `MathTool` uses the hand-written `MathExpressionEvaluator`, not `NSExpression`, which raises uncatchable ObjC exceptions on malformed input.
-- Each domain gets its own public `Error` enum in `Sources/SwiftAgentKit/Core/Errors.swift` (`AgentError`, `OpenAIError`, ...). Follow that for new code.
-
-## Docs
-
-- `docs/` is a separate Next.js + Fumadocs site (Vercel, root directory `docs`), unrelated to SwiftPM: `cd docs && npm install && npm run dev` (or `npm run build`).
-- Content is `docs/content/docs/**/*.mdx`; sidebar order comes from the nearest `meta.json` `"pages"`.
-- Keep the docs site and the DocC catalog (`Sources/SwiftAgentKit/Documentation.docc/`) in sync when public API changes.
+- Tests are offline only: mocks, scripted models, injected transports, URLProtocol/recorded HTTP fixtures and macro expansion tests. No API keys, no live calls, no network in tests. Live on-device Apple tests are opt-in behind `SWIFT_AGENT_KIT_APPLE_LIVE=1`.
+- Verify provider/external APIs (OpenAI, Anthropic, Apple FoundationModels) against current documentation before changing provider encoders/decoders or lowering. Lower schemas only where a provider can express the requested guarantee and fail before transport with the keyword and path when it cannot.
+- Public API requires DocC comments. Core has no provider imports; providers do not import each other; `SwiftAgentKitTesting` is dev-only.
+- Respect the stream lifecycle: cold single-consumer streams, exactly one `.finish` on success, cancellation propagates, no dropped bytes. Every tool call validates raw JSON against the schema before decoding or executing the closure.
+- Dates in schemas and Codable payloads are ISO-8601 strings (`.iso8601` decoders), not numeric timestamps. Schema descriptions use `Schema.describe(_:)` and doc comments.
+- Keep changes small and focused. Never log or commit secrets, never include raw provider payloads or tool arguments in error descriptions or telemetry.

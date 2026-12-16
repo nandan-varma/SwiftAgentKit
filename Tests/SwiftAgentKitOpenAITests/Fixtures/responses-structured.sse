@@ -1,0 +1,15 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_structured_stream_001","status":"in_progress"}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_structured_stream_001","output_index":0,"content_index":0,"delta":"{\"title\":\"Pan"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_structured_stream_001","output_index":0,"content_index":0,"delta":"cakes\",\"ingredients\":"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_structured_stream_001","output_index":0,"content_index":0,"delta":"[\"flour\",\"milk\",\"egg\"]}"}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"resp_structured_stream_001","status":"completed","output":[{"id":"msg_structured_stream_001","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{\"title\":\"Pancakes\",\"ingredients\":[\"flour\",\"milk\",\"egg\"]}","annotations":[]}]}],"usage":{"input_tokens":25,"output_tokens":14,"total_tokens":39}}}
+

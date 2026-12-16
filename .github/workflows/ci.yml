@@ -5,21 +5,44 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
-  build-and-test:
-    runs-on: macos-26
+  macos:
+    name: macOS (build + test)
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
+      - name: Swift version
+        run: swift --version
+
       - name: Build
-        run: swift build -v
+        run: swift build --build-tests
 
       - name: Test
-        run: swift test -v
-        env:
-          # Optional — OpenAI/Anthropic integration tests self-skip via XCTSkip
-          # when no key is present. FoundationProvider tests self-skip when
-          # Apple Intelligence isn't available, which this runner won't have
-          # regardless of OS version.
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: swift test
+
+      - name: Build examples
+        run: swift build --package-path Examples
+
+  linux:
+    name: Linux (core, providers, macros)
+    runs-on: ubuntu-latest
+    container: swift:6.4
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Swift version
+        run: swift --version
+
+      - name: Build
+        run: swift build --build-tests
+
+      - name: Test
+        run: swift test

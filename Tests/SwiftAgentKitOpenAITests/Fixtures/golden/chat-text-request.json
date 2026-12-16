@@ -1,0 +1,22 @@
+{
+  "body" : {
+    "messages" : [
+      {
+        "content" : "Be brief.",
+        "role" : "system"
+      },
+      {
+        "content" : "Say hello.",
+        "role" : "user"
+      }
+    ],
+    "model" : "gpt-4o-mini"
+  },
+  "headers" : {
+    "accept" : "application/json",
+    "authorization" : "Bearer test-key",
+    "content-type" : "application/json"
+  },
+  "method" : "POST",
+  "url" : "https://api.openai.com/v1/chat/completions"
+}

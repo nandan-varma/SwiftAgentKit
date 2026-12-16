@@ -1,0 +1,20 @@
+{
+  "id": "resp_bad_args_001",
+  "object": "response",
+  "status": "completed",
+  "output": [
+    {
+      "type": "function_call",
+      "id": "fc_bad",
+      "call_id": "call_bad_1",
+      "name": "lookup_airport",
+      "arguments": "{\"code\":",
+      "status": "completed"
+    }
+  ],
+  "usage": {
+    "input_tokens": 1,
+    "output_tokens": 1,
+    "total_tokens": 2
+  }
+}

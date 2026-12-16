@@ -1,0 +1,20 @@
+{
+  "id": "chatcmpl_struct_001",
+  "object": "chat.completion",
+  "model": "gpt-4o-mini",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"title\":\"Pancakes\",\"ingredients\":[\"flour\",\"milk\",\"egg\"]}"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 25,
+    "completion_tokens": 14,
+    "total_tokens": 39
+  }
+}

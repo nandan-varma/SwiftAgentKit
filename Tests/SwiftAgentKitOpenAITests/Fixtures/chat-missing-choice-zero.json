@@ -1,0 +1,16 @@
+{
+  "id": "chatcmpl_choice1",
+  "object": "chat.completion",
+  "model": "gpt-4o-mini",
+  "choices": [
+    {
+      "index": 1,
+      "message": {
+        "role": "assistant",
+        "content": "Wrong choice."
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": null
+}

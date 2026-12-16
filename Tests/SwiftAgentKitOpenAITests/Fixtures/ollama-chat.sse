@@ -1,0 +1,8 @@
+data: {"id":"chatcmpl-ollama-stream-001","object":"chat.completion.chunk","created":1765800000,"model":"llama3.2","choices":[{"index":0,"delta":{"role":"assistant","content":"Local "},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-ollama-stream-001","object":"chat.completion.chunk","created":1765800000,"model":"llama3.2","choices":[{"index":0,"delta":{"content":"answer."},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-ollama-stream-001","object":"chat.completion.chunk","created":1765800000,"model":"llama3.2","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+data: [DONE]
+

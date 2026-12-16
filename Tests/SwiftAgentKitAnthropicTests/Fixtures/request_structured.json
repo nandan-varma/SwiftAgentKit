@@ -1,0 +1,67 @@
+{
+  "model": "claude-sonnet-4-5",
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Make a recipe."
+        }
+      ]
+    }
+  ],
+  "output_config": {
+    "format": {
+      "type": "json_schema",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "easy",
+                  "hard"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "published": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "published"
+            ],
+            "additionalProperties": false
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "meta",
+          "tags",
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

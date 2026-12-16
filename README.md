@@ -1,488 +1,469 @@
-# SwiftAgentKit
+# SwiftAgentKit 2.0
 
-[![Swift](https://img.shields.io/badge/Swift-6.2-orange.svg)](https://swift.org)
-[![Platform](https://img.shields.io/badge/platform-macOS%2026%2B%20%7C%20iOS%2026%2B-blue.svg)](https://developer.apple.com)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+The Swift equivalent of the best parts of the Vercel AI SDK: one short, provider-independent path from prompt to text, typed data or a bounded tool run.
 
-A Swift-native SDK for building autonomous AI agents that can interact with language models, execute tools, and maintain conversation context. Inspired by Vercel's AI SDK but designed specifically for Swift's concurrency model and type safety.
+SwiftAgentKit 2.0 is a from-scratch rewrite built around a small contract shared by every provider: supported requests behave the same way everywhere, and unsupported combinations fail explicitly before any network call. It uses Swift 6 strict concurrency, `Codable` values, `Sendable` closures, cancellation, `AsyncSequence` and Observation. There are no provider-specific event types in application code and no v1 compatibility shims.
 
-## Table of Contents
+## Why Swift?
 
-- [Features](#features)
-- [Installation](#installation)
-- [Quick Start](#quick-start)
-- [Architecture](#architecture)
-- [API Reference](#api-reference)
-- [Examples](#examples)
-- [Streaming](#streaming)
-- [Testing](#testing)
-- [Requirements](#requirements)
-- [Security](#security)
-- [Troubleshooting](#troubleshooting)
-- [Contributing](#contributing)
-- [License](#license)
+For one provider and one call, a direct HTTP client or a vendor SDK is simpler. SwiftAgentKit pays off when the app and its inference code share data models, or when the app ships on-device:
 
-## Features
-
-- **🔄 Agent Loop**: Automatic tool selection and execution with configurable iteration limits
-- **🧠 Multiple Providers**: Support for OpenAI, Anthropic, and Apple Foundation Models
-- **🛠️ Tool System**: Extensible protocol-based tools with JSON schema validation
-- **💬 Context Management**: Persistent conversation memory with pluggable storage
-- **⚡ Swift Concurrency**: Full async/await support with structured concurrency
-- **🔒 Type Safety**: Compile-time guarantees with Swift's type system
-- **📊 Structured Output**: JSON schema-based response parsing
-- **🧪 Comprehensive Testing**: Unit and integration tests with mock providers
-
-## Installation
-
-Add to your `Package.swift`:
-
-```swift
-dependencies: [
-    .package(url: "https://github.com/nandan-varma/SwiftAgentKit.git", from: "1.0.0")
-]
-```
-
-Then add `"SwiftAgentKit"` to your target's dependencies.
-
-## Quick Start
-
-```swift
-import SwiftAgentKit
-
-// Using OpenAI
-let openAIProvider = try OpenAIProvider(apiKey: "your-api-key")
-let agent = Agent(
-    provider: openAIProvider,
-    tools: [WeatherTool(), MathTool()],
-    instructions: "You are a helpful assistant."
-)
-
-let result = try await agent.respond(to: "What's 5 times 7?")
-print(result.content)
-
-// Using Foundation Models (real on-device Apple Intelligence, macOS/iOS 26+).
-// Tools must be registered with the provider as well as the agent — see
-// FoundationProvider's docs for why.
-let foundationProvider = try FoundationProvider(tools: [WeatherTool(), MathTool()])
-let agent2 = Agent(
-    provider: foundationProvider,
-    tools: [WeatherTool(), MathTool()],
-    instructions: "You are a helpful assistant."
-)
-```
-
-## Architecture
-
-### Core Components
-
-- **Agent**: Orchestrates conversations between users, language models, and tools
-- **LanguageModelProvider**: Protocol for LLM integrations (OpenAI, Anthropic, Foundation)
-- **Tool**: Protocol for executable functions with structured input/output
-- **AgentContext**: Manages conversation history with persistence support
-- **Message Types**: Type-safe message representations (system, user, assistant, tool)
-
-### Data Flow
-
-```
-User Input → Agent → Provider → LLM → Tool Calls → Tool Execution → Response
-```
-
-### Provider Support
-
-| Provider | Status | Features |
-|----------|--------|----------|
-| OpenAI | ✅ Full | Text generation, tool calls, structured output |
-| Anthropic | ✅ Full | Text generation, tool calls (Messages API), structured output |
-| Foundation | ✅ Full | Real on-device Apple Intelligence (macOS/iOS 26+), tool calls, structured output |
-
-Notes:
-- `FoundationProvider` builds a fresh model session per call and flattens prior
-  conversation turns into the prompt text, since it bridges SwiftAgentKit's
-  stateless provider calls onto Apple's stateful `LanguageModelSession` — this
-  is a deliberate simplification, not a bug. It also requires tools to be
-  registered with the provider itself, not just the `Agent` — see its docs.
-- Streaming (`streamText`/`Agent.streamResponse`) is text-only for every
-  provider — incremental tool-call deltas aren't currently surfaced.
-
-## API Reference
-
-### Agent
-
-```swift
-public actor Agent {
-    public init(
-        provider: LanguageModelProvider,
-        tools: [Tool] = [],
-        instructions: String,
-        context: AgentContext = .init()
-    )
-
-    public func respond(
-        to input: String,
-        maxIterations: Int = 10
-    ) async throws -> AgentResponse
-
-    public func streamResponse(
-        to input: String,
-        maxIterations: Int = 10
-    ) -> AsyncThrowingStream<LLMStreamChunk, Error>
-}
-```
-
-**Parameters:**
-- `provider`: LLM provider implementation
-- `tools`: Array of available tools for execution
-- `instructions`: System prompt defining agent behavior
-- `maxIterations`: Maximum tool execution loops (prevents infinite loops)
-
-`Agent` is an actor — calls from outside need `await` even where `respond`/`streamResponse` aren't otherwise asynchronous (e.g. `await agent.streamResponse(to:)`).
-
-### LanguageModelProvider Protocol
-
-```swift
-public protocol LanguageModelProvider: Sendable {
-    func generateText(
-        messages: [Message],
-        tools: [ToolDescriptor]?
-    ) async throws -> LLMResponse
-
-    func streamText(
-        messages: [Message],
-        tools: [ToolDescriptor]?
-    ) -> AsyncThrowingStream<LLMStreamChunk, Error>
-
-    func generateObject<T: Decodable & Sendable>(
-        messages: [Message],
-        outputSchema: JSONSchema,
-        tools: [ToolDescriptor]?
-    ) async throws -> T
-}
-```
-
-### Tool Protocol
-
-```swift
-public protocol Tool: Sendable {
-    var name: String { get }
-    var description: String { get }
-    var inputSchema: JSONSchema { get }
-    var outputSchema: JSONSchema { get }
-
-    func execute(input: [String: JSON]) async throws -> ToolResult
-}
-```
-
-`JSON` is [SwiftyJSON](https://github.com/SwiftyJSON/SwiftyJSON)'s dynamic JSON value type, re-exported by SwiftAgentKit's dependencies.
-
-### Built-in Tools
-
-- **MathTool**: Safe mathematical expression evaluation with injection prevention
-- **WeatherTool**: Real current weather via the free, keyless [Open-Meteo](https://open-meteo.com) API
-
-### Error Types
-
-All error types are public and can be caught by name from outside the module:
-
-- `AgentError.maxIterationsExceeded(partial:)`: Tool loop limit reached — carries whatever content/tool results were already produced, so you don't lose completed work
-- `ToolError.invalidInput`: Invalid tool parameters
-- `OpenAIError.*`: OpenAI API specific errors
-- `AnthropicError.*`: Anthropic API specific errors
-- `FoundationModelsError.*`: On-device model unavailable, unsupported platform, or structured-output decode failures
-
-## Examples
-
-### Basic Agent Setup
-
-```swift
-import SwiftAgentKit
-
-// Initialize provider
-let provider = try OpenAIProvider(apiKey: "your-api-key")
-
-// Create agent with tools
-let agent = Agent(
-    provider: provider,
-    tools: [MathTool(), WeatherTool()],
-    instructions: "You are a helpful assistant that can perform calculations and check weather."
-)
-
-// Use agent
-let response = try await agent.respond(to: "What's 15 * 23?")
-print(response.content)
-// Output: "15 * 23 equals 345"
-```
-
-### Custom Tool Implementation
-
-```swift
-struct CustomTool: Tool {
-    let name = "custom_function"
-    let description = "Performs a custom operation"
-
-    let inputSchema: JSONSchema = .object(
-        description: "Input parameters",
-        properties: [
-            "value": .integer(description: "A number to process")
-        ],
-        required: ["value"]
-    )
-
-    let outputSchema: JSONSchema = .object(
-        description: "Result",
-        properties: [
-            "result": .integer(description: "Processed value")
-        ]
-    )
-
-    func execute(input: [String: JSON]) async throws -> ToolResult {
-        guard let value = input["value"]?.int else {
-            throw ToolError.invalidInput
-        }
-
-        let result = value * 2
-        return ToolResult(
-            content: "Result: \(result)",
-            data: ["result": JSON(result)],
-            structuredOutput: JSON(["result": result])
-        )
-    }
-}
-
-// Use custom tool
-let agent = Agent(
-    provider: provider,
-    tools: [CustomTool()],
-    instructions: "Use the custom tool when needed."
-)
-```
-
-### Context Persistence
-
-```swift
-// Use custom context store
-class FileStore: ContextStore {
-    private let fileURL: URL
-
-    init(fileURL: URL) {
-        self.fileURL = fileURL
-    }
-
-    func save(messages: [Message]) async throws {
-        let data = try JSONEncoder().encode(messages)
-        try data.write(to: fileURL)
-    }
-
-    func load() async throws -> [Message] {
-        let data = try Data(contentsOf: fileURL)
-        return try JSONDecoder().decode([Message].self, from: data)
-    }
-}
-
-let context = AgentContext(store: FileStore(fileURL: someURL))
-let agent = Agent(
-    provider: provider,
-    tools: [],
-    instructions: "You are a helpful assistant.",
-    context: context
-)
-```
-
-### Error Handling
-
-```swift
-do {
-    let response = try await agent.respond(to: userInput)
-    print("Response: \(response.content)")
-
-    if let toolResults = response.toolResults {
-        for result in toolResults {
-            print("Tool executed: \(result.content)")
-        }
-    }
-} catch AgentError.maxIterationsExceeded(let partial) {
-    print("Agent exceeded maximum tool execution iterations")
-    print("Partial content so far: \(partial.content)")
-} catch ToolError.invalidInput {
-    print("Invalid tool input provided")
-} catch {
-    print("Error: \(error.localizedDescription)")
-}
-```
-
-### Structured Output
-
-```swift
-import JSONSchema
-
-let schema = JSONSchema.object(
-    description: "Person information",
-    properties: [
-        "name": .string(description: "Person's name"),
-        "age": .integer(description: "Person's age")
-    ],
-    required: ["name", "age"]
-)
-
-let person: Person = try await provider.generateObject(
-    messages: [.user("Create a person named John who is 30 years old")],
-    outputSchema: schema,
-    tools: nil
-)
-
-struct Person: Codable {
-    let name: String
-    let age: Int
-}
-```
-
-## Streaming
-
-`Agent.streamResponse(to:)` streams the model's reply incrementally:
-
-```swift
-for try await chunk in await agent.streamResponse(to: "Tell me a short story") {
-    print(chunk.text, terminator: "")
-}
-```
-
-- If the agent has **no tools registered**, this streams token-by-token as the
-  model generates them.
-- If tools **are** registered, a tool call can only be detected by inspecting a
-  complete response, so tool calls are resolved the same way as `respond(to:)`
-  and the final answer is delivered as a single completing chunk rather than
-  re-streamed — a deliberate latency/cost tradeoff, not a bug.
-- On hitting `maxIterations`, the stream fails with
-  `AgentError.maxIterationsExceeded(partial:)`, same as `respond(to:)`.
-
-## Testing
-
-Most of the test suite requires no OpenAI/Anthropic credentials:
-
-- `MathExpressionEvaluator`, `MathTool`, and the `Agent` tool-execution/streaming
-  loop are tested against mock providers.
-- `WeatherTool` is tested against the real, keyless Open-Meteo API (no mocks —
-  it's the actual service the tool calls in production).
-- `AnthropicProviderRequestShapeTests` and `OpenAIProviderRequestShapeTests`
-  verify actual request shape (headers, body JSON, tool/error round-tripping)
-  against an injected `URLProtocol`-backed mock `URLSession`, without hitting a
-  live LLM API.
-
-To also run the live-API and on-device integration tests:
-
-1. Copy `.env.local.example` to `.env.local` and add your API keys:
-   ```
-   OPENAI_API_KEY=your-openai-api-key-here
-   ANTHROPIC_API_KEY=your-anthropic-api-key-here
-   ```
-2. Run `swift test` on a Mac with Apple Intelligence enabled — `FoundationProviderTests`
-   exercises the real on-device model and self-skips (`XCTSkip`) if it's unavailable.
-3. `OpenAIProviderTests`, `AnthropicProviderTests`, and the corresponding cases
-   in `AgentIntegrationTests` self-skip (`XCTSkip`) when their respective API
-   key is absent — each exercises real text generation, tool calling
-   (including the full multi-turn tool-result round trip), structured output,
-   and streaming against the live API.
-
-Note: live-API and on-device tests are skipped in CI (no API key secrets, no
-Apple Intelligence on hosted runners) — CI still validates that the package
-builds against the real `FoundationModels` SDK.
-
-### Test Coverage
-
-- ✅ Agent creation, tool execution loop, streaming, and max-iterations handling
-- ✅ Provider request-shape correctness (headers, JSON body, tool/error round-tripping) via offline mocks
-- ✅ Provider implementations, and full `Agent` integration, against live APIs/on-device model (when credentials/Apple Intelligence available)
-- ✅ WeatherTool against the real Open-Meteo API (success and location-not-found cases)
-- ✅ Error handling scenarios
-- ✅ Context persistence
-- ✅ Math expression evaluation, including malformed-input safety
-- ✅ Input sanitization
+- **Types at compile time.** Tool inputs and structured outputs are `Codable & Sendable` Swift values; a schema is a typed `Schema` value or derived by the `@Schema` macro, never a raw JSON blob.
+- **Concurrency that matches the UI.** A consuming task owns cancellation, streams are cold single-consumer `AsyncSequence`s, and the SwiftUI presentation model stays on the main actor.
+- **One boundary, many providers.** Swapping OpenAI, Anthropic, an OpenAI-compatible local server or Apple Foundation Models is swapping a model handle. Wire differences stay inside each provider target.
+- **Portable core.** Swift servers can keep cloud keys and mobile apps can use the same DTOs and contract. Core, OpenAI, Anthropic and the `@Schema` macro build and test on Linux with only Foundation and FoundationNetworking.
+- **An intentionally closed schema subset.** Validation happens locally before decoding or executing a tool, even when a provider's wire schema is only advisory. Missing features fail with a keyword and JSON Pointer instead of silently degrading.
+- **Offline-testable by default.** Scripted models, injected HTTP transports and checked-in fixtures let the whole suite run with no API keys and no network.
 
 ## Requirements
 
-- macOS 26+/iOS 26+ (see `Package.swift`, the source of truth — required for the real `FoundationModels` framework)
-- Swift 6.2+
-- OpenAI API key (for OpenAI provider)
-- Anthropic API key (for Anthropic provider)
-- Apple Intelligence enabled (for the Foundation provider; optional if you're only using OpenAI/Anthropic)
+- Swift 6.2 or newer, Swift 6 language mode.
+- macOS 14+ or iOS/iPadOS 17+ for core, HTTP providers and `SwiftAgentKitUI`.
+- Ubuntu 24.04 (x86_64 or arm64) for `SwiftAgentKit`, `SwiftAgentKitOpenAI`, `SwiftAgentKitAnthropic`, `SwiftAgentKitMacros` and `SwiftAgentKitTesting`.
+- Apple Foundation Models requires iOS/iPadOS 26+ or macOS 26+ with an available Apple Intelligence model. The optional provider target compiles only where `FoundationModels` is available.
+- No API keys or paid calls are needed to build or test the package.
 
-## Security
+## Installation
 
-- **API Keys**: Store securely using environment variables or Keychain
-- **Input Validation**: All tools validate inputs to prevent injection attacks
-- **MathTool**: Uses restricted expression evaluation to prevent code execution
-- **Network**: Uses standard URLSession with no custom certificates
-- **Data Persistence**: Context stores should encrypt sensitive conversation data
+Add the package with Swift Package Manager:
 
-## Troubleshooting
-
-### Common Issues
-
-**"maxIterationsExceeded" error**
-- Agent is calling tools in a loop
-- Increase `maxIterations` or refine tool selection logic
-- Check if tools are returning appropriate responses
-
-**OpenAI API errors**
-- Check API key validity and format
-- Verify network connectivity
-- Check API quota/limits in your OpenAI dashboard
-
-**Tool execution failures**
-- Validate input parameters match tool schema
-- Check tool-specific error messages
-- Ensure tool dependencies are available
-
-**FoundationProvider not working**
-- Requires macOS 26+/iOS 26+ with Apple Intelligence enabled — throws `FoundationModelsError.modelUnavailable` otherwise
-- Check system settings for Apple Intelligence
-- Make sure tools are passed to `FoundationProvider(tools:)` as well as `Agent(tools:)` — the provider only calls tools it has been explicitly given
-
-### Debug Mode
-
-Enable detailed logging by setting environment variable:
-```bash
-export DEBUG=SwiftAgentKit
+```swift
+// Package.swift
+dependencies: [
+    .package(url: "https://github.com/nandan-varma/SwiftAgentKit.git", from: "2.0.0"),
+],
+targets: [
+    .target(
+        name: "MyApp",
+        dependencies: [
+            .product(name: "SwiftAgentKit", package: "SwiftAgentKit"),
+            .product(name: "SwiftAgentKitOpenAI", package: "SwiftAgentKit"),
+            // Optional products:
+            // .product(name: "SwiftAgentKitAnthropic", package: "SwiftAgentKit"),
+            // .product(name: "SwiftAgentKitApple", package: "SwiftAgentKit"),
+            // .product(name: "SwiftAgentKitMacros", package: "SwiftAgentKit"),
+            // .product(name: "SwiftAgentKitUI", package: "SwiftAgentKit"),
+            // .product(name: "SwiftAgentKitTesting", package: "SwiftAgentKit"),
+        ]
+    ),
+]
 ```
 
-### Getting Help
+Keys and model IDs come from your application's configuration. Put a developer-owned cloud key on a trusted server; never ship it inside a distributed app.
 
-- Check existing [GitHub Issues](https://github.com/nandan-varma/SwiftAgentKit/issues)
-- Create a new issue with:
-  - Swift version (`swift --version`)
-  - macOS/iOS version
-  - Full error message and stack trace
-  - Minimal code example that reproduces the issue
+## Quick start
 
-## Contributing
+```swift
+import SwiftAgentKit
+import SwiftAgentKitOpenAI
 
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/your-feature`
-3. Run tests: `swift test`
-4. Commit changes: `git commit -am 'Add your feature'`
-5. Push to branch: `git push origin feature/your-feature`
-6. Submit a pull request
+let openAI = OpenAIProvider(apiKey: serverAPIKey)
+let model = openAI.responses("gpt-4.1")
 
-### Development Setup
+let answer = try await generateText(
+    model: model,
+    prompt: "Summarize why the sky is blue in two sentences."
+)
+print(answer.text)
+print(answer.finishReason, answer.usage)
+```
 
-```bash
-git clone https://github.com/nandan-varma/SwiftAgentKit.git
-cd SwiftAgentKit
+`generateText` returns a `GenerationResult<String>` with `text`, `finishReason`, `usage`, `steps` and `conversation`. The SDK never saves or mutates your history: pass a `Conversation` or result conversation back explicitly.
+
+### Instructions and conversation history
+
+```swift
+let first = try await generateText(
+    model: model,
+    prompt: "Remember that the project is called Aurora.",
+    instructions: "Answer in one short sentence."
+)
+
+let second = try await generateText(
+    model: model,
+    conversation: first.conversation.appending(.user("What is the project called?"))
+)
+print(second.text)
+```
+
+You can also pass portable history with `messages: [.user("…"), .assistant("…"), .user("…")]`. Pass exactly one of `prompt`, `messages` or `conversation`. A conversation carries an opaque `ModelContinuation` for lossless same-model replay; switching providers requires `conversation.portable`, which keeps text-only history and intentionally drops provider-specific state.
+
+### Streaming text
+
+```swift
+let stream = streamText(model: model, prompt: "Tell a one-paragraph story.")
+defer { stream.cancel() }
+
+var draft = ""
+for try await event in stream {
+    switch event {
+    case .textDelta(let delta):
+        draft += delta
+    case .textSnapshot(let text):
+        draft = text
+    case .finish(let result):
+        print(result.finishReason, result.usage.outputTokens as Any)
+    default:
+        break
+    }
+}
+```
+
+A delta is an appendable fragment, not necessarily one tokenizer token. A snapshot replaces the whole current-step rendering when a provider revises its output. Every successful stream emits exactly one `.finish(result)`; failure or cancellation throws and emits no successful finish. Streams are cold and single-consumer: the first iterator starts work, a second fails explicitly, and `cancel()` (for example in `defer`) is the clean way to stop early.
+
+## Structured output
+
+```swift
+struct Recipe: Codable, Sendable {
+    let title: String
+    let ingredients: [String]
+}
+
+let recipeOutput = Output.object(
+    Recipe.self,
+    name: "recipe",
+    schema: .object([
+        "title": .required(.string()),
+        "ingredients": .required(.array(of: .string())),
+    ])
+)
+
+let recipe = try await generateText(
+    model: model,
+    prompt: "Make a short pancake recipe.",
+    output: recipeOutput
+).output
+print(recipe.title, recipe.ingredients)
+```
+
+The provider must support native schema-constrained generation; there is no prompt-only JSON fallback. The SDK always parses the final JSON, validates it locally against the same `Schema`, then decodes your `Decodable` type. Refusal, truncation, invalid JSON, schema violations and decoding mismatches are distinct `AIError.Kind` outcomes. `Output.array(_:name:elementSchema:)` and `Output.enumeration(_:name:cases:)` cover top-level arrays and string enums.
+
+Stream a structured result with replaceable partial snapshots:
+
+```swift
+let recipes = streamText(
+    model: model,
+    prompt: "Make a short pancake recipe.",
+    output: recipeOutput
+)
+defer { recipes.cancel() }
+
+for try await event in recipes {
+    switch event {
+    case .partial(let snapshot):
+        print(snapshot) // JSONValue preview of complete fields seen so far
+    case .finish(let result):
+        print(result.output.title) // validated Recipe
+    default:
+        break
+    }
+}
+```
+
+### Derive schemas with `@Schema`
+
+Add the `SwiftAgentKitMacros` product. The macro derives `AISchemaRepresentable.aiSchema` for concrete `Codable` structs and `String`-backed enums using the same `Schema` builder and validator as handwritten schemas:
+
+```swift
+import SwiftAgentKitMacros
+
+/// A book in the catalog.
+@Schema
+struct Book: Codable, Sendable {
+    /// The display title.
+    let title: String
+    /// Chapter titles in reading order.
+    let chapters: [String]
+    /// Optional publication date.
+    let published: Date?
+}
+
+let bookOutput = Output.object(Book.self, name: "book", schema: Book.aiSchema)
+```
+
+Doc comments on the type and stored properties become schema descriptions via `.describe(_:)`; descriptions are sent to providers that support them and ignored by local validation. `Date` maps to an ISO-8601 string with `"format": "date-time"`; structured output and tool input decoding use `JSONDecoder.DateDecodingStrategy.iso8601`, and tool outputs encode dates as ISO-8601 strings. `.describe(_:)` also works on handwritten schemas:
+
+```swift
+let schema: Schema = .object([
+    "name": .required(.string().describe("The person's full name.")),
+    "due": .required(.string(format: .dateTime).describe("ISO-8601 due date.")),
+])
+```
+
+The supported subset is closed: objects with required/optional named fields, arrays with item bounds, strings (allowed values, length bounds, `date-time` format), booleans, finite numbers, exact integers, nullable nodes and description metadata. There are no coercions, arbitrary unions, pattern keywords or `$ref` resolution. Generics, recursion, custom `Codable`, dictionaries, sets, tuples and functions are rejected by the macro with a compiler diagnostic at the offending declaration.
+
+## Tools and agents
+
+```swift
+struct AirportInput: Codable, Sendable { let code: String }
+struct Airport: Codable, Sendable { let city: String }
+
+let airport = tool(
+    "lookup_airport",
+    description: "Look up the city for SFO or JFK.",
+    input: AirportInput.self,
+    schema: .object(["code": .required(.string(allowed: ["SFO", "JFK"]))])
+) { input, context in
+    Airport(city: input.code == "SFO" ? "San Francisco" : "New York")
+}
+
+let agent = try ToolLoopAgent(
+    model: model,
+    tools: [airport],
+    instructions: "Use lookup_airport for airport questions.",
+    stopWhen: .stepCount(4)
+)
+let reply = try await agent.generate(prompt: "Which city does SFO serve?")
+print(reply.text)
+```
+
+Every tool call validates the raw JSON against the tool's `Schema` and decodes the typed input before the closure runs; invalid input, decoding failures, closure errors and encoding failures become typed `ToolOutcome.failure` results with redacted model-facing messages. Duplicate tool names fail when the agent is created. `ToolContext` carries `runID`, `step` and `callID` so applications can enforce idempotency and permissions.
+
+Stream a tool run with normalized events:
+
+```swift
+let run = agent.stream(prompt: "Which city does SFO serve?")
+defer { run.cancel() }
+
+for try await event in run {
+    switch event {
+    case .stepStarted(let number):
+        print("Step", number)
+    case .toolInputStarted(let started):
+        print("Preparing", started.name)
+    case .toolInputDelta(let delta):
+        print(delta.delta, terminator: "")
+    case .toolCall(let call):
+        print("Requested:", call.name)
+    case .toolResult(let result):
+        print("Tool completed:", result.callID, "failed:", result.isError)
+    case .stepFinished(let step):
+        print("Step finished:", step.finishReason)
+    case .textDelta(let text):
+        print(text, terminator: "")
+    case .finish(let result):
+        print("\n", result.finishReason, result.usage)
+    default:
+        break
+    }
+}
+```
+
+Every run has a hard default budget of eight model steps and 16 tool proposals, including rejected inputs. Stop conditions can tighten the step limit with `.stepCount(_:)`, combine conditions with `.any([…])`, or use a pure `@Sendable` predicate over a read-only `RunSnapshot`. Budget and stop-condition stops are successful results with `.stepLimit`, `.toolLimit` or `.stopCondition` finish reasons and `pendingToolCalls` for proposals that were not executed. Tool batches execute sequentially in model order, at most once per accepted call within a run. Explicit `stopWhen` is rejected with `.unsupportedCapability` when tools are dispatched natively by the model adapter, because the runner cannot intercept those calls before dispatch; use the native budget such as Apple's `maxToolCalls` instead.
+
+```swift
+struct DocumentedTool: Codable, Sendable { let text: String }
+
+let summarizer = tool(
+    "summarize",
+    description: "Summarize one document.",
+    input: DocumentedTool.self,
+    schema: .object(["text": .required(.string())])
+) { input, _ in
+    input.text.split(separator: " ").prefix(12).joined(separator: " ")
+}
+
+let strictAgent = try ToolLoopAgent(
+    model: model,
+    tools: [summarizer],
+    stopWhen: .any([
+        .stepCount(5),
+        .custom { snapshot in snapshot.totalToolProposals >= 3 },
+    ])
+)
+```
+
+## Providers
+
+| Provider | Handle | Streaming | Tools | Structured output | Embeddings | Requirements |
+| --- | --- | --- | --- | --- | --- | --- |
+| OpenAI Responses | `openAI.responses(modelID)` | Yes | Yes | Yes | via OpenAI embeddings | API key |
+| OpenAI Chat | `openAI.chat(modelID)` | Yes | Yes | Yes | via OpenAI embeddings | API key |
+| OpenAI-compatible (Ollama, LM Studio) | `OpenAICompatibleProvider(...).chat(modelID)` | Yes | Opt-in | Opt-in | Opt-in | Base URL; key optional |
+| Anthropic Messages | `AnthropicProvider(apiKey:).model(modelID)` | Yes | Yes | Yes | — | API key |
+| Apple Foundation Models | `AppleFoundationModelsProvider().onDevice()` | Yes | Yes, native bridge | Yes | — | iOS/iPadOS 26+ or macOS 26+, Apple Intelligence |
+
+Every handle exposes `identity`, `capabilities` and the same `LanguageModel` contract. Capability mismatches fail with `.unsupportedCapability` before any transport call.
+
+### OpenAI Responses, Chat and compatible servers
+
+```swift
+let openAI = OpenAIProvider(apiKey: serverAPIKey)
+let responsesModel = openAI.responses("gpt-4.1") // Responses API, store: false by default
+let chatModel = openAI.chat("gpt-4.1")            // Chat Completions
+let embeddingModel = openAI.embedding("text-embedding-3-small")
+```
+
+OpenAI Responses maps `response.output_text.delta`, item and argument events, terminal outcomes and usage, and sends `store: false` by default. Same-model continuation preserves ordered response items and encrypted reasoning context for stateless replay. Chat Completions maps choice 0, text/tool deltas by index, finish reasons and the optional final usage chunk.
+
+```swift
+let local = try OpenAICompatibleProvider(
+    baseURL: URL(string: "http://127.0.0.1:11434/v1")! // Ollama; LM Studio: http://127.0.0.1:1234/v1
+).chat("llama3.2")
+
+let capableLocal = try OpenAICompatibleProvider(
+    baseURL: URL(string: "http://127.0.0.1:1234/v1")!,
+    capabilities: OpenAICompatibleCapabilities(
+        tools: true,
+        structuredOutput: true,
+        streamedUsage: true
+    )
+).chat("qwen2.5-7b-instruct")
+```
+
+Compatible servers advertise streaming text only by default; opt into tools, structured output, streamed usage or embeddings with `OpenAICompatibleCapabilities`. The supplied `/v1` prefix is kept and each endpoint is appended once. HTTPS is required except for loopback; non-loopback cleartext HTTP requires `allowsCleartextHTTP: true`. Same-origin redirects are followed; redirects that change scheme, host or port are rejected with a transport `AIError` before credentials or request bodies reach the new origin. On iPhone, `127.0.0.1` is the phone itself; use an app backend or a trusted reachable host.
+
+### Anthropic Messages
+
+```swift
+import SwiftAgentKitAnthropic
+
+let claude = AnthropicProvider(apiKey: anthropicKey).model("claude-sonnet-4-5")
+let claudeAnswer = try await generateText(model: claude, prompt: "Explain actors in one sentence.")
+print(claudeAnswer.text)
+```
+
+Anthropic requests map instructions to the top-level `system` field, require `max_tokens` (4096 by default, configurable on the provider), and send `anthropic-version` and `x-api-key` headers. Streaming maps `message_start`, indexed `content_block_*` events including `input_json_delta`, cumulative `message_delta` usage, `message_stop` and in-stream errors. Tool results are returned as adjacent ordered `tool_result` blocks, and signed thinking blocks are preserved for same-model replay. Structured output uses `output_config.format` with `json_schema`; strict tool schemas are used where supported, with local validation always applied. Pass narrower `capabilities` to `model(_:capabilities:)` for models without those features.
+
+### Apple Foundation Models
+
+```swift
+import SwiftAgentKitApple
+
+if #available(iOS 26, macOS 26, *) {
+    let onDevice = try AppleFoundationModelsProvider().onDevice()
+    let localAnswer = try await generateText(
+        model: onDevice,
+        prompt: "Write a title for a note about Swift concurrency."
+    )
+    print(localAnswer.text)
+}
+```
+
+Apple handles support text and guided structured output, non-streamed and streamed. `onDevice(maxToolCalls:)` checks `SystemLanguageModel.default.availability` immediately and throws an actionable `AIError` when Apple Intelligence is not eligible, not enabled or not ready; `maxToolCalls` defaults to 16. An explicit `stopWhen` combined with Apple's native tools is rejected with `.unsupportedCapability` before the session starts; use `maxToolCalls` to bound native tool invocations.
+
+Tools use the same call sites as every other provider:
+
+```swift
+if #available(iOS 26, macOS 26, *) {
+    let onDevice = try AppleFoundationModelsProvider().onDevice(maxToolCalls: 8)
+    let localReply = try await generateText(
+        model: onDevice,
+        prompt: "Which city does SFO serve?",
+        tools: [airport]
+    )
+    print(localReply.text)
+}
+```
+
+SwiftAgentKit bridges the registered tools to Foundation Models' native `Tool` protocol and runs them inside Apple's `LanguageModelSession` under the hood; each call still passes through the core schema validation and typed decoding gate before the closure executes. Because Apple owns tool dispatch, a streaming run emits the model's text events without separate SDK `.toolCall`/`.toolResult` events, the result reports one SDK step, and `maxToolCalls` bounds native calls per invocation. Explicit `stopWhen` is rejected with `.unsupportedCapability` for Apple runs with tools; `maxToolCalls` is the native control. Portable tool-call and tool-result history cannot be replayed for Apple sessions and is rejected. Token usage is not reported by Apple in v2.0 and is returned as empty `TokenUsage`.
+
+## Embeddings
+
+```swift
+let embeddings = openAI.embedding("text-embedding-3-small")
+let saved = try await embedMany(
+    model: embeddings,
+    values: ["Swift concurrency", "SwiftUI observation"]
+)
+let query = try await embed(model: embeddings, value: "Sendable types")
+print(saved.embeddings.count, query.embedding.count)
+```
+
+`EmbeddingModel` returns `[Float]` vectors in input order plus optional usage and model ID. `embedMany` batches at `batchLimit` and validates ordering, cardinality, finite values and consistent non-empty dimensions before returning; a failed batch throws with no partial result.
+
+## Runtime: retries, timeouts, middleware and telemetry
+
+```swift
+let runtime = AIRuntime(
+    retry: .exponential(maxRetries: 2),
+    timeout: .seconds(60),
+    middleware: [.transformRequest { request in
+        var request = request
+        request.maxOutputTokens = 400
+        return request
+    }],
+    telemetry: { event in
+        print("AI \(event.name), run \(event.runID), status \(event.status?.rawValue ?? "n/a")")
+    }
+)
+let concise = try await generateText(model: model, prompt: "Define SSE.", runtime: runtime)
+```
+
+The default retry policy makes two additional attempts on initial retryable transport failures and transient HTTP statuses (`429`, `500`, `502`, `503`, `504`, Anthropic `529`), with jitter and `Retry-After` capped by the run deadline. It never retries validation, authentication, cancellation, tool closures, native tool invocations unless the adapter proves no tool ran, or a model request that already exposed output. One end-to-end deadline covers backoff, transport, parsing and tools; an optional `idleTimeout` bounds byte streams, and an idle timeout surfaces as a typed `.timeout(.stream)` error rather than cancellation. `URLSessionHTTPTransport` caps buffered response bodies while reading (`maxResponseBytes`, default 1 MiB) and rejects oversized bodies with `.streamCapacity`; `OpenAIProvider`, `OpenAICompatibleProvider` and `AnthropicProvider` accept `streamLimits: StreamLimits(maxStepBytes:)` (default 8 MiB) to bound cumulative text, tool-argument and thinking bytes accumulated per streamed step, failing with `.streamCapacity` on overflow. `Middleware.transformRequest` runs once per step before final validation; `.wrapGenerate` and `.wrapStream` can wrap one model invocation but cannot call `next` twice. Telemetry is off by default, scoped per runtime, and carries redacted identifiers, timing, status categories and known usage — never prompts, keys, messages, tool arguments or results. Bridge the sink to `os.Logger`, swift-log or an OpenTelemetry tracer in your app.
+
+## Model registry and provider switching
+
+```swift
+let models = ModelRegistry(languageModels: [
+    "writing": model,
+    "analysis": claude,
+    "local": local,
+])
+let selected = try models.languageModel(named: "local")
+```
+
+A `ModelRegistry` is an immutable dictionary of app-selected handles. Unknown aliases throw a configuration error; there is no hidden default, discovery request or provider fallback. To move a conversation between providers, call `conversation.portable`: it keeps text history and drops tool, reasoning and cache continuity. Adapters reject foreign continuation envelopes instead of translating them.
+
+## SwiftUI chat
+
+Add `SwiftAgentKitUI` for a small, observable chat presentation model and a ready-made chat view:
+
+```swift
+import SwiftAgentKit
+import SwiftAgentKitUI
+import SwiftUI
+
+struct ContentView: View {
+    @State private var chat = ChatModel()
+    let model: any LanguageModel
+
+    var body: some View {
+        ChatView(chat: chat, model: model, instructions: "Answer in two short sentences.")
+    }
+}
+```
+
+`ChatModel` consumes normalized `StreamEvent` values and projects them into `ChatRow` values with stable IDs: user, assistant (`.streaming`, `.finished`, `.cancelled`, `.failed`) and tool activity rows. Rows are presentation state, not model history, so a failed or partial reply never adds a fake `ModelMessage`. Text updates are coalesced to at most one row mutation per `renderInterval` (33 ms by default) without dropping deltas. Use `chat.send(using:)`, `chat.stop()` and `chat.retry(using:)`; errors surface in `chat.error` as a safe `ChatFailure`.
+
+## Errors
+
+Every failure is an `AIError` with a stable `kind`, safe message, provider/model identifiers and, where relevant, request ID, JSON Pointer, validation issues and retry hint. Kinds cover configuration/capability, provider status/authentication/quota/rejection, transport, timeout phase, malformed protocol, invalid JSON, schema, decoding, refusal, incomplete object, stream capacity and stream reuse. Caller cancellation stays `CancellationError`, and timeouts are classified separately. JSON number tokens that would lose decimal precision when converted to `Double` are rejected with `.invalidJSON`; tool calls proposed in an incomplete step (`.length`, `.contentFilter` or `.refusal`) are rejected before dispatch. Raw provider payloads, prompts, credentials and tool arguments are never included in default descriptions; credential-bearing provider handles redact their descriptions and reflection.
+
+## Testing without keys or network
+
+Tests use mocks and checked-in fixtures only: no API keys, no live network calls. Build a scripted model with `MockLanguageModel` (public in core) or inject an `HTTPTransport` to replay requests and responses deterministically:
+
+```swift
+let mock = MockLanguageModel(replies: [
+    .step(ModelStep(text: "Blue skies come from Rayleigh scattering."))
+])
+let mockReply = try await generateText(model: mock, prompt: "Why is the sky blue?")
+print(mockReply.text)
+```
+
+## Examples
+
+The `Examples/` package contains runnable command-line demos:
+
+```sh
+swift run --package-path Examples BasicExample   # offline, no key: text, streaming, tools, structured output
+swift run --package-path Examples OpenAIExample
+swift run --package-path Examples AnthropicExample
+swift run --package-path Examples OpenAICompatibleExample
+swift run --package-path Examples AppleExample
+```
+
+Provider examples read their API key and model ID from the environment and fail loudly when one is missing. See `Examples/README.md`.
+
+## Documentation and development
+
+The DocC catalog lives in `Sources/SwiftAgentKit/Documentation.docc`. The repository's tests cover core generation and streaming, schema validation, tool loops, macro expansion, provider request/response fixtures, and the SwiftUI presentation model. Run everything locally with:
+
+```sh
 swift build
 swift test
+swift build --package-path Examples
 ```
 
-### Code Style
-
-- Follow Swift API Design Guidelines
-- Use Swift 6 concurrency features
-- Add comprehensive tests for new features
-- Update documentation for API changes
-
-## License
-
-MIT License - see [LICENSE](LICENSE) file for details.
-
----
-
-Built with ❤️ using Swift's powerful type system and concurrency model.
+On Linux only the Foundation-based products are built and tested. See `AGENTS.md` for contributor and agent guidance and `CHANGELOG.md` for the 2.0.0 release notes.

@@ -1,0 +1,17 @@
+{
+  "id": "resp_unknown_001",
+  "object": "response",
+  "status": "completed",
+  "output": [
+    {
+      "type": "web_search_call",
+      "id": "ws_001",
+      "status": "completed"
+    }
+  ],
+  "usage": {
+    "input_tokens": 1,
+    "output_tokens": 1,
+    "total_tokens": 2
+  }
+}

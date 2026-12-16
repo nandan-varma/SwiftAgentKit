@@ -1,0 +1,18 @@
+{
+  "body" : {
+    "messages" : [
+      {
+        "content" : "Hello",
+        "role" : "user"
+      }
+    ],
+    "model" : "llama3.2",
+    "stream" : true
+  },
+  "headers" : {
+    "accept" : "text/event-stream",
+    "content-type" : "application/json"
+  },
+  "method" : "POST",
+  "url" : "http://127.0.0.1:11434/v1/chat/completions"
+}

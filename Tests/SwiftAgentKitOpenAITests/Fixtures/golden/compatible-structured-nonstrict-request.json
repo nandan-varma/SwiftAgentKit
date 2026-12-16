@@ -1,0 +1,56 @@
+{
+  "body" : {
+    "messages" : [
+      {
+        "content" : "Make a short pancake recipe.",
+        "role" : "user"
+      }
+    ],
+    "model" : "qwen2.5-7b-instruct",
+    "response_format" : {
+      "json_schema" : {
+        "name" : "recipe",
+        "schema" : {
+          "additionalProperties" : false,
+          "properties" : {
+            "difficulty" : {
+              "enum" : [
+                "easy",
+                "medium",
+                "hard"
+              ],
+              "type" : "string"
+            },
+            "ingredients" : {
+              "items" : {
+                "type" : "string"
+              },
+              "minItems" : 1,
+              "type" : "array"
+            },
+            "notes" : {
+              "type" : "string"
+            },
+            "title" : {
+              "maxLength" : 80,
+              "minLength" : 1,
+              "type" : "string"
+            }
+          },
+          "required" : [
+            "ingredients",
+            "title"
+          ],
+          "type" : "object"
+        }
+      },
+      "type" : "json_schema"
+    }
+  },
+  "headers" : {
+    "accept" : "application/json",
+    "content-type" : "application/json"
+  },
+  "method" : "POST",
+  "url" : "http://127.0.0.1:1234/v1/chat/completions"
+}

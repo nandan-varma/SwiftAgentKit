@@ -1,0 +1,15 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_refusal_stream_001","status":"in_progress"}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"msg_refusal_stream_001","type":"message","status":"in_progress","role":"assistant","content":[]}}
+
+event: response.refusal.delta
+data: {"type":"response.refusal.delta","item_id":"msg_refusal_stream_001","output_index":0,"content_index":0,"delta":"I cannot "}
+
+event: response.refusal.delta
+data: {"type":"response.refusal.delta","item_id":"msg_refusal_stream_001","output_index":0,"content_index":0,"delta":"help with that."}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"resp_refusal_stream_001","status":"completed","output":[{"id":"msg_refusal_stream_001","type":"message","status":"completed","role":"assistant","content":[{"type":"refusal","refusal":"I cannot help with that."}]}],"usage":{"input_tokens":12,"output_tokens":8,"total_tokens":20}}}
+

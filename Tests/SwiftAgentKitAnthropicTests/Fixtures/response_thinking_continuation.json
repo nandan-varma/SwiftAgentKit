@@ -1,0 +1,13 @@
+{
+  "assistantContent": [
+    {
+      "type": "thinking",
+      "thinking": "Let me compute.",
+      "signature": "sig_abc123"
+    },
+    {
+      "type": "redacted_thinking",
+      "data": "opaque_blob_xyz"
+    }
+  ]
+}

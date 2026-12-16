@@ -1,0 +1,30 @@
+{
+  "id": "chatcmpl_quirk_001",
+  "object": "chat.completion",
+  "model": "llama3.2",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [
+          {
+            "id": "call_quirk_1",
+            "type": "function",
+            "function": {
+              "name": "lookup_airport",
+              "arguments": "{\"code\":\"SFO\"}"
+            }
+          }
+        ]
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 12,
+    "completion_tokens": 6,
+    "total_tokens": 18
+  }
+}

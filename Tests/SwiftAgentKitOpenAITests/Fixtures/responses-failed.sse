@@ -1,0 +1,6 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_fail_stream_001","status":"in_progress"}}
+
+event: response.failed
+data: {"type":"response.failed","response":{"id":"resp_fail_stream_001","status":"failed","error":{"code":"server_error","message":"Internal failure details","type":"server_error"}}}
+

@@ -1,0 +1,12 @@
+data: {"id":"chatcmpl_tool_stream_001","object":"chat.completion.chunk","created":1765800000,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"call_chat_1","type":"function","function":{"name":"lookup_airport","arguments":""}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl_tool_stream_001","object":"chat.completion.chunk","created":1765800000,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"code\":"}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl_tool_stream_001","object":"chat.completion.chunk","created":1765800000,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"JFK\"}"}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl_tool_stream_001","object":"chat.completion.chunk","created":1765800000,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}
+
+data: {"id":"chatcmpl_tool_stream_001","object":"chat.completion.chunk","created":1765800000,"model":"gpt-4o-mini","choices":[],"usage":{"prompt_tokens":20,"completion_tokens":9,"total_tokens":29}}
+
+data: [DONE]
+

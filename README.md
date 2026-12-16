@@ -249,7 +249,7 @@ for try await event in run {
 }
 ```
 
-Every run has a hard default budget of eight model steps and 16 tool proposals, including rejected inputs. Stop conditions can tighten the step limit with `.stepCount(_:)`, combine conditions with `.any([…])`, or use a pure `@Sendable` predicate over a read-only `RunSnapshot`. Budget and stop-condition stops are successful results with `.stepLimit`, `.toolLimit` or `.stopCondition` finish reasons and `pendingToolCalls` for proposals that were not executed. Tool batches execute sequentially in model order, at most once per accepted call within a run.
+Every run has a hard default budget of eight model steps and 16 tool proposals, including rejected inputs. Stop conditions can tighten the step limit with `.stepCount(_:)`, combine conditions with `.any([…])`, or use a pure `@Sendable` predicate over a read-only `RunSnapshot`. Budget and stop-condition stops are successful results with `.stepLimit`, `.toolLimit` or `.stopCondition` finish reasons and `pendingToolCalls` for proposals that were not executed. Tool batches execute sequentially in model order, at most once per accepted call within a run. Explicit `stopWhen` is rejected with `.unsupportedCapability` when tools are dispatched natively by the model adapter, because the runner cannot intercept those calls before dispatch; use the native budget such as Apple's `maxToolCalls` instead.
 
 ```swift
 struct DocumentedTool: Codable, Sendable { let text: String }
@@ -311,7 +311,7 @@ let capableLocal = try OpenAICompatibleProvider(
 ).chat("qwen2.5-7b-instruct")
 ```
 
-Compatible servers advertise streaming text only by default; opt into tools, structured output, streamed usage or embeddings with `OpenAICompatibleCapabilities`. The supplied `/v1` prefix is kept and each endpoint is appended once. HTTPS is required except for loopback; non-loopback cleartext HTTP requires `allowsCleartextHTTP: true`, and credentials are never forwarded to a different redirect origin. On iPhone, `127.0.0.1` is the phone itself; use an app backend or a trusted reachable host.
+Compatible servers advertise streaming text only by default; opt into tools, structured output, streamed usage or embeddings with `OpenAICompatibleCapabilities`. The supplied `/v1` prefix is kept and each endpoint is appended once. HTTPS is required except for loopback; non-loopback cleartext HTTP requires `allowsCleartextHTTP: true`. Same-origin redirects are followed; redirects that change scheme, host or port are rejected with a transport `AIError` before credentials or request bodies reach the new origin. On iPhone, `127.0.0.1` is the phone itself; use an app backend or a trusted reachable host.
 
 ### Anthropic Messages
 
@@ -340,7 +340,7 @@ if #available(iOS 26, macOS 26, *) {
 }
 ```
 
-Apple handles support text and guided structured output, non-streamed and streamed. `onDevice(maxToolCalls:)` checks `SystemLanguageModel.default.availability` immediately and throws an actionable `AIError` when Apple Intelligence is not eligible, not enabled or not ready; `maxToolCalls` defaults to 16.
+Apple handles support text and guided structured output, non-streamed and streamed. `onDevice(maxToolCalls:)` checks `SystemLanguageModel.default.availability` immediately and throws an actionable `AIError` when Apple Intelligence is not eligible, not enabled or not ready; `maxToolCalls` defaults to 16. An explicit `stopWhen` combined with Apple's native tools is rejected with `.unsupportedCapability` before the session starts; use `maxToolCalls` to bound native tool invocations.
 
 Tools use the same call sites as every other provider:
 
@@ -356,7 +356,7 @@ if #available(iOS 26, macOS 26, *) {
 }
 ```
 
-SwiftAgentKit bridges the registered tools to Foundation Models' native `Tool` protocol and runs them inside Apple's `LanguageModelSession` under the hood; each call still passes through the core schema validation and typed decoding gate before the closure executes. Because Apple owns tool dispatch, a streaming run emits the model's text events without separate SDK `.toolCall`/`.toolResult` events, the result reports one SDK step, and `maxToolCalls` bounds native calls per invocation. Portable tool-call and tool-result history cannot be replayed for Apple sessions and is rejected. Token usage is not reported by Apple in v2.0 and is returned as empty `TokenUsage`.
+SwiftAgentKit bridges the registered tools to Foundation Models' native `Tool` protocol and runs them inside Apple's `LanguageModelSession` under the hood; each call still passes through the core schema validation and typed decoding gate before the closure executes. Because Apple owns tool dispatch, a streaming run emits the model's text events without separate SDK `.toolCall`/`.toolResult` events, the result reports one SDK step, and `maxToolCalls` bounds native calls per invocation. Explicit `stopWhen` is rejected with `.unsupportedCapability` for Apple runs with tools; `maxToolCalls` is the native control. Portable tool-call and tool-result history cannot be replayed for Apple sessions and is rejected. Token usage is not reported by Apple in v2.0 and is returned as empty `TokenUsage`.
 
 ## Embeddings
 
@@ -390,7 +390,7 @@ let runtime = AIRuntime(
 let concise = try await generateText(model: model, prompt: "Define SSE.", runtime: runtime)
 ```
 
-The default retry policy makes two additional attempts on initial retryable transport failures and transient HTTP statuses (`429`, `500`, `502`, `503`, `504`, Anthropic `529`), with jitter and `Retry-After` capped by the run deadline. It never retries validation, authentication, cancellation, tool closures or a model request that already exposed output. One end-to-end deadline covers backoff, transport, parsing and tools; an optional `idleTimeout` bounds byte streams. `Middleware.transformRequest` runs once per step before final validation; `.wrapGenerate` and `.wrapStream` can wrap one model invocation but cannot call `next` twice. Telemetry is off by default, scoped per runtime, and carries redacted identifiers, timing, status categories and known usage — never prompts, keys, messages, tool arguments or results. Bridge the sink to `os.Logger`, swift-log or an OpenTelemetry tracer in your app.
+The default retry policy makes two additional attempts on initial retryable transport failures and transient HTTP statuses (`429`, `500`, `502`, `503`, `504`, Anthropic `529`), with jitter and `Retry-After` capped by the run deadline. It never retries validation, authentication, cancellation, tool closures, native tool invocations unless the adapter proves no tool ran, or a model request that already exposed output. One end-to-end deadline covers backoff, transport, parsing and tools; an optional `idleTimeout` bounds byte streams, and an idle timeout surfaces as a typed `.timeout(.stream)` error rather than cancellation. `URLSessionHTTPTransport` caps buffered response bodies while reading (`maxResponseBytes`, default 1 MiB) and rejects oversized bodies with `.streamCapacity`; `OpenAIProvider`, `OpenAICompatibleProvider` and `AnthropicProvider` accept `streamLimits: StreamLimits(maxStepBytes:)` (default 8 MiB) to bound cumulative text, tool-argument and thinking bytes accumulated per streamed step, failing with `.streamCapacity` on overflow. `Middleware.transformRequest` runs once per step before final validation; `.wrapGenerate` and `.wrapStream` can wrap one model invocation but cannot call `next` twice. Telemetry is off by default, scoped per runtime, and carries redacted identifiers, timing, status categories and known usage — never prompts, keys, messages, tool arguments or results. Bridge the sink to `os.Logger`, swift-log or an OpenTelemetry tracer in your app.
 
 ## Model registry and provider switching
 
@@ -428,7 +428,7 @@ struct ContentView: View {
 
 ## Errors
 
-Every failure is an `AIError` with a stable `kind`, safe message, provider/model identifiers and, where relevant, request ID, JSON Pointer, validation issues and retry hint. Kinds cover configuration/capability, provider status/authentication/quota/rejection, transport, timeout phase, malformed protocol, invalid JSON, schema, decoding, refusal, incomplete object, stream capacity and stream reuse. Caller cancellation stays `CancellationError`, and timeouts are classified separately. Raw provider payloads, prompts, credentials and tool arguments are never included in default descriptions.
+Every failure is an `AIError` with a stable `kind`, safe message, provider/model identifiers and, where relevant, request ID, JSON Pointer, validation issues and retry hint. Kinds cover configuration/capability, provider status/authentication/quota/rejection, transport, timeout phase, malformed protocol, invalid JSON, schema, decoding, refusal, incomplete object, stream capacity and stream reuse. Caller cancellation stays `CancellationError`, and timeouts are classified separately. JSON number tokens that would lose decimal precision when converted to `Double` are rejected with `.invalidJSON`; tool calls proposed in an incomplete step (`.length`, `.contentFilter` or `.refusal`) are rejected before dispatch. Raw provider payloads, prompts, credentials and tool arguments are never included in default descriptions; credential-bearing provider handles redact their descriptions and reflection.
 
 ## Testing without keys or network
 

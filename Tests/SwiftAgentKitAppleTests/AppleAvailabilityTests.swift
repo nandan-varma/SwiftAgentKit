@@ -295,6 +295,32 @@ import Testing
             #expect(aiStreamError.path == "tools")
         }
     }
+    @Test func nativeToolsRejectExplicitStopWhenBeforeSessionStarts() async throws {
+        if #available(macOS 26.0, iOS 26.0, visionOS 26.0, *) {
+            let schema: Schema = .object(["code": .required(.string())])
+            let lookup = tool(
+                "lookup",
+                description: "Lookup",
+                input: AppleTestInput.self,
+                schema: schema
+            ) { input, _ in
+                AppleTestOutput(city: input.code)
+            }
+            let model = AppleFoundationModel(identity: AppleTestSupport.identity, maxToolCalls: 4)
+            let error = try await AppleTestSupport.requireAIError {
+                try await generateText(
+                    model: model,
+                    prompt: "Which city?",
+                    tools: [lookup],
+                    stopWhen: .stepCount(2)
+                )
+            }
+            #expect(error.kind == .unsupportedCapability)
+            #expect(error.providerID == "apple")
+            #expect(error.modelID == "foundation-models")
+        }
+    }
+
     @Test func errorMapperPreservesRetryabilityOverride() throws {
         if #available(macOS 26.0, iOS 26.0, visionOS 26.0, *) {
             let original = AIError(kind: .transport, message: "Do not retry.", retryable: false)

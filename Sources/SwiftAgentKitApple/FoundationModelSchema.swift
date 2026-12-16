@@ -101,6 +101,10 @@ enum FoundationModelSchemaLowering {
         let identity: ModelIdentity
         private var usedNames: Set<String> = []
 
+        init(identity: ModelIdentity) {
+            self.identity = identity
+        }
+
         mutating func lower(_ schema: Schema, path: String, preferredName: String) throws -> DynamicGenerationSchema {
             let split = FoundationModelSchemaLowering.splitDescription(schema)
             switch split.schema {

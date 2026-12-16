@@ -1,0 +1,28 @@
+{
+  "body" : {
+    "max_completion_tokens" : 32,
+    "messages" : [
+      {
+        "content" : "Be brief.",
+        "role" : "system"
+      },
+      {
+        "content" : "Hello",
+        "role" : "user"
+      }
+    ],
+    "model" : "gpt-4o-mini",
+    "stop" : [
+      "END"
+    ],
+    "temperature" : 0.29999999999999999,
+    "top_p" : 0.80000000000000004
+  },
+  "headers" : {
+    "accept" : "application/json",
+    "authorization" : "Bearer test-key",
+    "content-type" : "application/json"
+  },
+  "method" : "POST",
+  "url" : "https://api.openai.com/v1/chat/completions"
+}

@@ -1,0 +1,17 @@
+{
+  "body" : {
+    "dimensions" : 3,
+    "input" : [
+      "first",
+      "second"
+    ],
+    "model" : "text-embedding-3-small"
+  },
+  "headers" : {
+    "accept" : "application/json",
+    "authorization" : "Bearer test-key",
+    "content-type" : "application/json"
+  },
+  "method" : "POST",
+  "url" : "https://api.openai.com/v1/embeddings"
+}

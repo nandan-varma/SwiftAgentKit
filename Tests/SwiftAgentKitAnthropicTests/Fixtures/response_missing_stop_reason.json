@@ -1,0 +1,17 @@
+{
+  "id": "msg_missing_stop",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-sonnet-4-5",
+  "content": [
+    {
+      "type": "text",
+      "text": "No stop reason."
+    }
+  ],
+  "stop_sequence": null,
+  "usage": {
+    "input_tokens": 5,
+    "output_tokens": 3
+  }
+}

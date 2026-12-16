@@ -1,0 +1,44 @@
+{
+  "body" : {
+    "include" : [
+      "reasoning.encrypted_content"
+    ],
+    "input" : [
+      {
+        "content" : "Why is the sky blue?",
+        "role" : "user"
+      },
+      {
+        "content" : [
+          {
+            "annotations" : [
+
+            ],
+            "logprobs" : [
+
+            ],
+            "text" : "Rayleigh scattering makes shorter blue wavelengths scatter more.",
+            "type" : "output_text"
+          }
+        ],
+        "id" : "msg_text_001",
+        "role" : "assistant",
+        "status" : "completed",
+        "type" : "message"
+      },
+      {
+        "content" : "Follow up",
+        "role" : "user"
+      }
+    ],
+    "model" : "gpt-4.1",
+    "store" : false
+  },
+  "headers" : {
+    "accept" : "application/json",
+    "authorization" : "Bearer test-key",
+    "content-type" : "application/json"
+  },
+  "method" : "POST",
+  "url" : "https://api.openai.com/v1/responses"
+}

@@ -1,0 +1,28 @@
+{
+  "object": "list",
+  "model": "text-embedding-3-small",
+  "data": [
+    {
+      "object": "embedding",
+      "embedding": [
+        4,
+        5,
+        6
+      ],
+      "index": 1
+    },
+    {
+      "object": "embedding",
+      "embedding": [
+        1,
+        2,
+        3
+      ],
+      "index": 0
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 6,
+    "total_tokens": 6
+  }
+}

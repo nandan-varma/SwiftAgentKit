@@ -1,0 +1,28 @@
+{
+  "id": "resp_filter_001",
+  "object": "response",
+  "status": "incomplete",
+  "incomplete_details": {
+    "reason": "content_filter"
+  },
+  "output": [
+    {
+      "type": "message",
+      "id": "msg_filter_001",
+      "status": "incomplete",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "Blocked",
+          "annotations": []
+        }
+      ]
+    }
+  ],
+  "usage": {
+    "input_tokens": 10,
+    "output_tokens": 2,
+    "total_tokens": 12
+  }
+}

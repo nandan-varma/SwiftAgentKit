@@ -1,0 +1,74 @@
+{
+  "body" : {
+    "messages" : [
+      {
+        "content" : "Make a short pancake recipe.",
+        "role" : "user"
+      }
+    ],
+    "model" : "gpt-4o-mini",
+    "response_format" : {
+      "json_schema" : {
+        "name" : "recipe",
+        "schema" : {
+          "additionalProperties" : false,
+          "properties" : {
+            "difficulty" : {
+              "anyOf" : [
+                {
+                  "enum" : [
+                    "easy",
+                    "medium",
+                    "hard"
+                  ],
+                  "type" : "string"
+                },
+                {
+                  "type" : "null"
+                }
+              ]
+            },
+            "ingredients" : {
+              "items" : {
+                "type" : "string"
+              },
+              "minItems" : 1,
+              "type" : "array"
+            },
+            "notes" : {
+              "anyOf" : [
+                {
+                  "type" : "string"
+                },
+                {
+                  "type" : "null"
+                }
+              ]
+            },
+            "title" : {
+              "maxLength" : 80,
+              "minLength" : 1,
+              "type" : "string"
+            }
+          },
+          "required" : [
+            "difficulty",
+            "ingredients",
+            "notes",
+            "title"
+          ],
+          "type" : "object"
+        },
+        "strict" : true
+      },
+      "type" : "json_schema"
+    }
+  },
+  "headers" : {
+    "accept" : "application/json",
+    "authorization" : "Bearer test-key",
+    "content-type" : "application/json"
+  },
+  "method" : "POST",
+  "url" : "https://api.openai.com/v1/chat/completions"
+}

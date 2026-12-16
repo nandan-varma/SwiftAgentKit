@@ -1,0 +1,16 @@
+{
+  "id": "chatcmpl_unknown_001",
+  "object": "chat.completion",
+  "model": "gpt-4o-mini",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Hmm."
+      },
+      "finish_reason": "pause"
+    }
+  ],
+  "usage": null
+}

@@ -1,0 +1,90 @@
+{
+  "body" : {
+    "include" : [
+      "reasoning.encrypted_content"
+    ],
+    "input" : [
+      {
+        "content" : "Which city does SFO serve?",
+        "role" : "user"
+      },
+      {
+        "encrypted_content" : "enc_reasoning_blob_1",
+        "id" : "rs_001",
+        "status" : "completed",
+        "summary" : [
+          {
+            "text" : "Need the lookup tool.",
+            "type" : "summary_text"
+          }
+        ],
+        "type" : "reasoning"
+      },
+      {
+        "content" : [
+          {
+            "annotations" : [
+
+            ],
+            "logprobs" : [
+
+            ],
+            "text" : "Let me check.",
+            "type" : "output_text"
+          }
+        ],
+        "id" : "msg_tool_001",
+        "role" : "assistant",
+        "status" : "completed",
+        "type" : "message"
+      },
+      {
+        "arguments" : "{\"code\":\"SFO\"}",
+        "call_id" : "call_airport_1",
+        "id" : "fc_001",
+        "name" : "lookup_airport",
+        "status" : "completed",
+        "type" : "function_call"
+      },
+      {
+        "call_id" : "call_airport_1",
+        "output" : "{\"city\":\"San Francisco\"}",
+        "type" : "function_call_output"
+      }
+    ],
+    "instructions" : "Use the tool.",
+    "model" : "gpt-4.1",
+    "store" : false,
+    "tools" : [
+      {
+        "description" : "Look up the city for SFO or JFK.",
+        "name" : "lookup_airport",
+        "parameters" : {
+          "additionalProperties" : false,
+          "properties" : {
+            "code" : {
+              "enum" : [
+                "SFO",
+                "JFK"
+              ],
+              "type" : "string"
+            }
+          },
+          "required" : [
+            "code"
+          ],
+          "type" : "object"
+        },
+        "strict" : true,
+        "type" : "function"
+      }
+    ]
+  },
+  "headers" : {
+    "accept" : "application/json",
+    "authorization" : "Bearer test-key",
+    "content-type" : "application/json"
+  },
+  "method" : "POST",
+  "url" : "https://api.openai.com/v1/responses"
+}

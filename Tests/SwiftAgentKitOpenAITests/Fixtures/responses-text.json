@@ -1,0 +1,37 @@
+{
+  "id": "resp_text_001",
+  "object": "response",
+  "created_at": 1765800000,
+  "status": "completed",
+  "error": null,
+  "incomplete_details": null,
+  "instructions": "Be concise.",
+  "model": "gpt-4.1",
+  "output": [
+    {
+      "type": "message",
+      "id": "msg_text_001",
+      "status": "completed",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "Rayleigh scattering makes shorter blue wavelengths scatter more.",
+          "annotations": [],
+          "logprobs": []
+        }
+      ]
+    }
+  ],
+  "usage": {
+    "input_tokens": 18,
+    "input_tokens_details": {
+      "cached_tokens": 4
+    },
+    "output_tokens": 12,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 30
+  }
+}

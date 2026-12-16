@@ -1,0 +1,48 @@
+{
+  "body" : {
+    "messages" : [
+      {
+        "content" : "Use the tool.",
+        "role" : "system"
+      },
+      {
+        "content" : "Which city does JFK serve?",
+        "role" : "user"
+      }
+    ],
+    "model" : "gpt-4o-mini",
+    "tools" : [
+      {
+        "function" : {
+          "description" : "Look up the city for SFO or JFK.",
+          "name" : "lookup_airport",
+          "parameters" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "code" : {
+                "enum" : [
+                  "SFO",
+                  "JFK"
+                ],
+                "type" : "string"
+              }
+            },
+            "required" : [
+              "code"
+            ],
+            "type" : "object"
+          },
+          "strict" : true
+        },
+        "type" : "function"
+      }
+    ]
+  },
+  "headers" : {
+    "accept" : "application/json",
+    "authorization" : "Bearer test-key",
+    "content-type" : "application/json"
+  },
+  "method" : "POST",
+  "url" : "https://api.openai.com/v1/chat/completions"
+}

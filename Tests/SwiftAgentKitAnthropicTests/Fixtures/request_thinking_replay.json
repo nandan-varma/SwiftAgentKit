@@ -1,0 +1,71 @@
+{
+  "model": "claude-sonnet-4-5",
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "What is 6*7?"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "Let me compute.",
+          "signature": "sig_abc123"
+        },
+        {
+          "type": "redacted_thinking",
+          "data": "opaque_blob_xyz"
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_think_1",
+          "name": "multiply",
+          "input": {
+            "a": 6,
+            "b": 7
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "toolu_think_1",
+          "content": "{\"answer\":42}"
+        }
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "name": "multiply",
+      "description": "Multiply two integers.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "a": {
+            "type": "integer"
+          },
+          "b": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "a",
+          "b"
+        ],
+        "additionalProperties": false
+      },
+      "strict": true
+    }
+  ]
+}

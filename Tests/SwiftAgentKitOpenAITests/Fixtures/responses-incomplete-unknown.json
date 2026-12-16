@@ -1,0 +1,14 @@
+{
+  "id": "resp_incomplete_unknown_001",
+  "object": "response",
+  "status": "incomplete",
+  "incomplete_details": {
+    "reason": "max_messages"
+  },
+  "output": [],
+  "usage": {
+    "input_tokens": 10,
+    "output_tokens": 0,
+    "total_tokens": 10
+  }
+}

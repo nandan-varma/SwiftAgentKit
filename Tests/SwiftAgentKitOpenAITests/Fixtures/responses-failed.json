@@ -1,0 +1,13 @@
+{
+  "id": "resp_fail_001",
+  "object": "response",
+  "status": "failed",
+  "error": {
+    "code": "server_error",
+    "message": "The server had an error",
+    "type": "server_error",
+    "param": null
+  },
+  "output": [],
+  "usage": null
+}

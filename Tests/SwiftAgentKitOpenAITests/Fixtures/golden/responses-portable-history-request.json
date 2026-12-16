@@ -1,0 +1,41 @@
+{
+  "body" : {
+    "include" : [
+      "reasoning.encrypted_content"
+    ],
+    "input" : [
+      {
+        "content" : "Which airport?",
+        "role" : "user"
+      },
+      {
+        "content" : "Checking.",
+        "role" : "assistant"
+      },
+      {
+        "arguments" : "{\"code\":\"JFK\"}",
+        "call_id" : "call_old",
+        "name" : "lookup_airport",
+        "type" : "function_call"
+      },
+      {
+        "call_id" : "call_old",
+        "output" : "{\"city\":\"New York\"}",
+        "type" : "function_call_output"
+      },
+      {
+        "content" : "Thanks",
+        "role" : "user"
+      }
+    ],
+    "model" : "gpt-4.1",
+    "store" : false
+  },
+  "headers" : {
+    "accept" : "application/json",
+    "authorization" : "Bearer test-key",
+    "content-type" : "application/json"
+  },
+  "method" : "POST",
+  "url" : "https://api.openai.com/v1/responses"
+}

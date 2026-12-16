@@ -1,0 +1,35 @@
+{
+  "id": "msg_01THINK",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-sonnet-4-5",
+  "content": [
+    {
+      "type": "thinking",
+      "thinking": "Let me compute.",
+      "signature": "sig_abc123"
+    },
+    {
+      "type": "redacted_thinking",
+      "data": "opaque_blob_xyz"
+    },
+    {
+      "type": "tool_use",
+      "id": "toolu_think_1",
+      "name": "multiply",
+      "input": {
+        "a": 6,
+        "b": 7
+      }
+    }
+  ],
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "usage": {
+    "input_tokens": 40,
+    "output_tokens": 18,
+    "output_tokens_details": {
+      "thinking_tokens": 12
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "body" : {
+    "input" : [
+      {
+        "content" : "Hello",
+        "role" : "user"
+      }
+    ],
+    "max_output_tokens" : 128,
+    "model" : "gpt-4.1",
+    "store" : true,
+    "temperature" : 0.20000000000000001,
+    "top_p" : 0.90000000000000002
+  },
+  "headers" : {
+    "accept" : "application/json",
+    "authorization" : "Bearer test-key",
+    "content-type" : "application/json",
+    "openai-organization" : "org_test",
+    "openai-project" : "proj_test"
+  },
+  "method" : "POST",
+  "url" : "https://api.openai.com/v1/responses"
+}

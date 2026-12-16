@@ -1,0 +1,10 @@
+data: {"id":"chatcmpl_struct_stream_001","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":"{\"title\":\"Pan"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl_struct_stream_001","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"cakes\",\"ingredients\":"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl_struct_stream_001","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"[\"flour\",\"milk\",\"egg\"]}"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl_struct_stream_001","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+data: [DONE]
+

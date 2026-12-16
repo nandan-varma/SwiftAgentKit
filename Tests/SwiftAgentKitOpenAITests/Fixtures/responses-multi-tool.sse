@@ -1,0 +1,24 @@
+event: response.created
+data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_multi_001","object":"response","status":"in_progress","output":[]}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","sequence_number":1,"output_index":0,"item":{"id":"fc_A","type":"function_call","status":"in_progress","call_id":"call_A","name":"lookup_airport","arguments":""}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","sequence_number":2,"output_index":1,"item":{"id":"fc_B","type":"function_call","status":"in_progress","call_id":"call_B","name":"current_time","arguments":""}}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","sequence_number":3,"item_id":"fc_B","output_index":1,"delta":"{\"zone\":"}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","sequence_number":4,"item_id":"fc_A","output_index":0,"delta":"{\"code\":"}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","sequence_number":5,"item_id":"fc_B","output_index":1,"delta":"\"UTC\"}"}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","sequence_number":6,"item_id":"fc_A","output_index":0,"delta":"\"JFK\"}"}
+
+event: response.completed
+data: {"type":"response.completed","sequence_number":7,"response":{"id":"resp_multi_001","object":"response","status":"completed","output":[{"id":"fc_A","type":"function_call","status":"completed","call_id":"call_A","name":"lookup_airport","arguments":"{\"code\":\"JFK\"}"},{"id":"fc_B","type":"function_call","status":"completed","call_id":"call_B","name":"current_time","arguments":"{\"zone\":\"UTC\"}"}],"usage":{"input_tokens":30,"output_tokens":20,"total_tokens":50}}}
+

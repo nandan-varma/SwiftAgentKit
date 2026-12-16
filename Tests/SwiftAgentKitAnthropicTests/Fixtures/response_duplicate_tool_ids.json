@@ -1,0 +1,30 @@
+{
+  "id": "msg_dup_ids",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-sonnet-4-5",
+  "content": [
+    {
+      "type": "tool_use",
+      "id": "toolu_dup",
+      "name": "lookup_airport",
+      "input": {
+        "code": "SFO"
+      }
+    },
+    {
+      "type": "tool_use",
+      "id": "toolu_dup",
+      "name": "lookup_airport",
+      "input": {
+        "code": "JFK"
+      }
+    }
+  ],
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "usage": {
+    "input_tokens": 5,
+    "output_tokens": 3
+  }
+}

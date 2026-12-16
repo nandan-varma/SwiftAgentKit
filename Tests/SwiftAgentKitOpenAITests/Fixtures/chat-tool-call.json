@@ -1,0 +1,31 @@
+{
+  "id": "chatcmpl_tool_001",
+  "object": "chat.completion",
+  "created": 1765800000,
+  "model": "gpt-4o-mini",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_chat_1",
+            "type": "function",
+            "function": {
+              "name": "lookup_airport",
+              "arguments": "{\"code\":\"JFK\"}"
+            }
+          }
+        ]
+      },
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 20,
+    "completion_tokens": 9,
+    "total_tokens": 29
+  }
+}

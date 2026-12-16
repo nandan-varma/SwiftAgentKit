@@ -1,0 +1,6 @@
+data: {"id":"chatcmpl_no_calls_stream","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":"No tools."},"finish_reason":null}]}
+
+data: {"id":"chatcmpl_no_calls_stream","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}
+
+data: [DONE]
+

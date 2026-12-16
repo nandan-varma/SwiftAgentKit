@@ -1,0 +1,47 @@
+{
+  "body" : {
+    "include" : [
+      "reasoning.encrypted_content"
+    ],
+    "input" : [
+      {
+        "content" : "Which city does SFO serve?",
+        "role" : "user"
+      }
+    ],
+    "model" : "gpt-4.1",
+    "store" : false,
+    "stream" : true,
+    "tools" : [
+      {
+        "description" : "Look up the city for SFO or JFK.",
+        "name" : "lookup_airport",
+        "parameters" : {
+          "additionalProperties" : false,
+          "properties" : {
+            "code" : {
+              "enum" : [
+                "SFO",
+                "JFK"
+              ],
+              "type" : "string"
+            }
+          },
+          "required" : [
+            "code"
+          ],
+          "type" : "object"
+        },
+        "strict" : true,
+        "type" : "function"
+      }
+    ]
+  },
+  "headers" : {
+    "accept" : "text/event-stream",
+    "authorization" : "Bearer test-key",
+    "content-type" : "application/json"
+  },
+  "method" : "POST",
+  "url" : "https://api.openai.com/v1/responses"
+}

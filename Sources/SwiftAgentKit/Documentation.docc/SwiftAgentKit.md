@@ -1,63 +1,108 @@
 # ``SwiftAgentKit``
 
-A Swift-native SDK for building autonomous AI agents that call language models
-and execute tools, with first-class support for OpenAI, Anthropic, and Apple's
-on-device Foundation Models.
+One short, provider-independent path from prompt to text, typed data or a bounded tool run.
+
+@Metadata {
+    @DisplayName("SwiftAgentKit")
+    @TitleHeading("Documentation")
+}
 
 ## Overview
 
-``Agent`` orchestrates a conversation: it sends the current message history to a
-``LanguageModelProvider``, executes any ``Tool``s the model wants to call, feeds
-the results back, and repeats until the model produces a final answer (or
-``AgentError/maxIterationsExceeded(partial:)`` is hit). ``AgentContext`` holds
-the conversation history behind a pluggable ``ContextStore``.
+SwiftAgentKit is a stateless generation and streaming SDK for Swift. Model handles from
+different providers share one contract, so the same call sites work across OpenAI, Anthropic,
+OpenAI-compatible local servers and Apple Foundation Models. Unsupported combinations fail
+explicitly before any transport call; nothing is silently downgraded or retried against a
+different endpoint.
 
-```swift
-import SwiftAgentKit
+The SDK does not save or mutate your history. Every run returns a portable
+``Conversation`` that you can store, continue with the same model, or convert with
+``Conversation/portable`` when switching providers.
 
-let provider = try OpenAIProvider(apiKey: "your-api-key")
-let agent = Agent(
-    provider: provider,
-    tools: [WeatherTool(), MathTool()],
-    instructions: "You are a helpful assistant."
-)
-
-let result = try await agent.respond(to: "What's 5 times 7?")
-print(result.content)
-```
+Start with <doc:GettingStarted>, then read the guide for the feature you need.
 
 ## Topics
 
-### Core
+### Start here
 
-- ``Agent``
-- ``AgentContext``
-- ``AgentResponse``
-- ``LanguageModelProvider``
-- ``Tool``
-- ``Message``
+- <doc:GettingStarted>
+- <doc:ToolsAndAgents>
+- <doc:StructuredOutput>
+- <doc:Providers>
+- <doc:StreamingInSwiftUI>
+
+### Models and requests
+
+- ``LanguageModel``
+- ``NativeToolCallingModel``
+- ``ModelIdentity``
+- ``ModelCapabilities``
+- ``ModelRequest``
+- ``ModelStep``
+- ``ModelStepPart``
+- ``ModelStepStream``
+- ``ModelStreamEvent``
+- ``OutputIntent``
+- ``FinishReason``
+- ``TokenUsage``
+
+### Generation and streaming
+
+- ``GenerationResult``
+- ``StepResult``
+- ``StreamEvent``
+- ``OutputStream``
+- ``TextStream``
+
+### Messages and conversations
+
+- ``ModelMessage``
+- ``MessageRole``
+- ``ContentPart``
+- ``Conversation``
+- ``ModelContinuation``
 - ``ToolCall``
-- ``ToolDescriptor``
 - ``ToolResult``
-- ``LLMResponse``
-- ``LLMStreamChunk``
 
-### Providers
+### Structured output and schemas
 
-- ``OpenAIProvider``
-- ``AnthropicProvider``
-- ``FoundationProvider``
+- ``Output``
+- ``OutputSpec``
+- ``Schema``
+- ``SchemaProperty``
+- ``SchemaFormat``
+- ``AISchemaRepresentable``
+- ``JSONValue``
+- ``ValidationIssue``
 
-### Built-in Tools
+### Tools and agents
 
-- ``MathTool``
-- ``WeatherTool``
+- ``Tool``
+- ``ToolDescriptor``
+- ``ToolContext``
+- ``ToolOutcome``
+- ``ToolFailure``
+- ``ToolFailureCode``
+- ``ToolLoopAgent``
+- ``StopCondition``
+- ``RunSnapshot``
 
-### Errors
+### Embeddings
 
-- ``AgentError``
-- ``ToolError``
-- ``OpenAIError``
-- ``AnthropicError``
-- ``FoundationModelsError``
-- ``WeatherToolError``
+- ``EmbeddingModel``
+- ``EmbeddingBatch``
+- ``EmbeddingResult``
+
+### Runtime, retries and telemetry
+
+- ``AIRuntime``
+- ``RetryPolicy``
+- ``Middleware``
+- ``TelemetryEvent``
+- ``TelemetrySink``
+- ``TimeoutPhase``
+
+### Registries and errors
+
+- ``ModelRegistry``
+- ``AIError``

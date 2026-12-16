@@ -1,0 +1,21 @@
+{
+  "id": "chatcmpl-ollama-001",
+  "object": "chat.completion",
+  "created": 1765800000,
+  "model": "llama3.2",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Local answer."
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 16,
+    "completion_tokens": 3,
+    "total_tokens": 19
+  }
+}

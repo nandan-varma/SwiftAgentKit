@@ -256,6 +256,32 @@ struct ChatModelTests {
     }
 
     @Test
+    func providerStreamTimeoutIsShownAsErrorNotCancellation() async {
+        let gated = GatedLanguageModel()
+        let chat = ChatModel(renderInterval: .zero)
+        let sendTask = Task {
+            await chat.send(
+                "Timeout me",
+                using: gated,
+                runtime: AIRuntime(retry: .none)
+            )
+        }
+        await waitUntil("the stream to start") { gated.streamCount == 1 }
+        gated.yield(.textDelta("Partial"))
+        await waitUntil("partial text") { chat.rows.last?.text == "Partial" }
+        let timeout = AIError(kind: .timeout(.stream), message: "The SSE stream exceeded its idle timeout.")
+        gated.fail(timeout)
+        await sendTask.value
+
+        #expect(!chat.isStreaming)
+        #expect(chat.error?.kind == .timeout(.stream))
+        #expect(chat.rows.last?.assistant?.status == .failed(ChatFailure(timeout)))
+        #expect(chat.rows.last?.assistant?.status != .cancelled)
+        #expect(chat.conversation.messages.isEmpty)
+        #expect(chat.canRetry)
+    }
+
+    @Test
     func coalescesDeltasOnTheRenderIntervalWithoutDroppingContent() async {
         let gated = GatedLanguageModel()
         let chat = ChatModel(renderInterval: .milliseconds(5))

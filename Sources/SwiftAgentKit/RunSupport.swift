@@ -737,17 +737,15 @@ private func mapGenerateStreamError(_ error: any Error, model: any LanguageModel
         return controller.mapCancellationIfNeeded(error)
     }
     if let aiError = error as? AIError {
-        if processErrorIsCancellation(aiError, controller: controller) {
+        if Task.isCancelled {
             return controller.mapCancellationIfNeeded(CancellationError())
         }
         return aiError
     }
+    if Task.isCancelled {
+        return controller.mapCancellationIfNeeded(CancellationError())
+    }
     return mapUnknownModelError(error, model: model)
-}
-
-private func processErrorIsCancellation(_ error: AIError, controller: RunTimeoutController) -> Bool {
-    if case .timeout = error.kind { return true }
-    return false
 }
 
 /// Executes a complete non-streamed run, including the bounded tool loop.

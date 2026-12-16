@@ -425,6 +425,20 @@ func validateNativeToolStep(_ step: ModelStep, model: any LanguageModel) throws 
     }
 }
 
+private func isRetryAllowed(
+    error: AIError,
+    model: any LanguageModel,
+    tools: [Tool],
+    attempt: Int,
+    policy: RetryPolicy
+) -> Bool {
+    guard attempt <= policy.maxRetries, error.isRetryable else { return false }
+    if !tools.isEmpty, let native = model as? any NativeToolCallingModel {
+        return native.canRetryNativeInvocation(after: error)
+    }
+    return true
+}
+
 func generateModelStep(
     model: any LanguageModel,
     request: ModelRequest,
@@ -495,7 +509,7 @@ func generateModelStep(
                 guard let aiError = mapped as? AIError else {
                     throw mapped
                 }
-                guard attempt <= policy.maxRetries, aiError.isRetryable else {
+                guard isRetryAllowed(error: aiError, model: model, tools: tools, attempt: attempt, policy: policy) else {
                     throw aiError
                 }
                 do {
@@ -709,7 +723,7 @@ func makeRetryingModelStream(
                         continuation.finish(throwing: mapped)
                         return
                     }
-                    guard !exposed, attempt <= policy.maxRetries, aiError.isRetryable else {
+                    guard !exposed, isRetryAllowed(error: aiError, model: model, tools: tools, attempt: attempt, policy: policy) else {
                         continuation.finish(throwing: aiError)
                         return
                     }

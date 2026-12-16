@@ -291,19 +291,7 @@ enum FoundationModelContent {
 extension AIError {
     /// Returns a copy with provider and model context filled in when missing.
     func withContext(_ identity: ModelIdentity) -> AIError {
-        if providerID != nil && modelID != nil {
-            return self
-        }
-        return AIError(
-            kind: kind,
-            message: message,
-            providerID: providerID ?? identity.providerID,
-            modelID: modelID ?? identity.modelID,
-            requestID: requestID,
-            path: path,
-            issues: issues,
-            retryAfter: retryAfter
-        )
+        addingContext(providerID: identity.providerID, modelID: identity.modelID)
     }
 }
 #endif

@@ -369,19 +369,7 @@ struct OpenAIClient: Sendable {
     }
 
     static func enriching(_ error: AIError, providerID: String, modelID: String) -> AIError {
-        if error.providerID != nil && error.modelID != nil {
-            return error
-        }
-        return AIError(
-            kind: error.kind,
-            message: error.message,
-            providerID: error.providerID ?? providerID,
-            modelID: error.modelID ?? modelID,
-            requestID: error.requestID,
-            path: error.path,
-            issues: error.issues,
-            retryAfter: error.retryAfter
-        )
+        error.addingContext(providerID: providerID, modelID: modelID)
     }
 }
 

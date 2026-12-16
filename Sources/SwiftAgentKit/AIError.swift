@@ -251,16 +251,19 @@ public struct AIError: Error, Sendable, Hashable, LocalizedError, CustomStringCo
         description
     }
 
-    func addingContext(providerID: String?, modelID: String?) -> AIError {
-        if self.providerID != nil && self.modelID != nil {
+    package func addingContext(providerID: String?, modelID: String?, requestID: String? = nil) -> AIError {
+        let resolvedProvider = self.providerID ?? providerID
+        let resolvedModel = self.modelID ?? modelID
+        let resolvedRequest = self.requestID ?? requestID
+        if resolvedProvider == self.providerID, resolvedModel == self.modelID, resolvedRequest == self.requestID {
             return self
         }
         return AIError(
             kind: kind,
             message: message,
-            providerID: self.providerID ?? providerID,
-            modelID: self.modelID ?? modelID,
-            requestID: requestID,
+            providerID: resolvedProvider,
+            modelID: resolvedModel,
+            requestID: resolvedRequest,
             path: path,
             issues: issues,
             retryAfter: retryAfter,

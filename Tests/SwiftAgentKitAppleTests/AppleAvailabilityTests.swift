@@ -295,6 +295,16 @@ import Testing
             #expect(aiStreamError.path == "tools")
         }
     }
+    @Test func errorMapperPreservesRetryabilityOverride() throws {
+        if #available(macOS 26.0, iOS 26.0, visionOS 26.0, *) {
+            let original = AIError(kind: .transport, message: "Do not retry.", retryable: false)
+            let mapped = try #require(FoundationModelErrorMapper.map(original, identity: AppleTestSupport.identity) as? AIError)
+            #expect(mapped.providerID == "apple")
+            #expect(mapped.modelID == "foundation-models")
+            #expect(mapped.isRetryable == false)
+        }
+    }
+
     @Test func providerAndModelDescriptionsReflectionAndDumpAreSafe() {
         if #available(macOS 26.0, iOS 26.0, visionOS 26.0, *) {
             let provider = AppleFoundationModelsProvider()

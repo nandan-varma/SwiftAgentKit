@@ -327,6 +327,19 @@ public protocol NativeToolCallingModel: LanguageModel {
     func generate(_ request: ModelRequest, tools: [Tool]) async throws -> ModelStep
     /// Streams one final step with tools executed inside the provider's native session.
     func stream(_ request: ModelRequest, tools: [Tool]) -> ModelStepStream
+    /// Whether the runner may retry a failed native tool invocation because the adapter
+    /// proves no tool closure executed before the failure.
+    ///
+    /// Native adapters execute tools inside the model invocation, so retrying by default could
+    /// duplicate side effects. Adapters must opt in explicitly when they can prove no tool ran.
+    func canRetryNativeInvocation(after error: AIError) -> Bool
+}
+
+public extension NativeToolCallingModel {
+    /// Native tool invocations are not retried unless an adapter explicitly proves no tool ran.
+    func canRetryNativeInvocation(after error: AIError) -> Bool {
+        false
+    }
 }
 
 /// A batch of embedding vectors in input order.

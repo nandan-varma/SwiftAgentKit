@@ -52,18 +52,10 @@ enum AnthropicErrors {
                 requestID: requestID
             )
         }
-        if aiError.providerID != nil, aiError.modelID != nil, requestID == nil || aiError.requestID != nil {
-            return aiError
-        }
-        return AIError(
-            kind: aiError.kind,
-            message: aiError.message,
-            providerID: aiError.providerID ?? identity.providerID,
-            modelID: aiError.modelID ?? identity.modelID,
-            requestID: aiError.requestID ?? requestID,
-            path: aiError.path,
-            issues: aiError.issues,
-            retryAfter: aiError.retryAfter
+        return aiError.addingContext(
+            providerID: identity.providerID,
+            modelID: identity.modelID,
+            requestID: requestID
         )
     }
 
